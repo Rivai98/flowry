@@ -20,6 +20,11 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             catalog::catalog_list,
             catalog::catalog_create,
+            catalog::catalog_sku_suggest,
+            catalog::catalog_create_product,
+            catalog::catalog_add_variant,
+            catalog::catalog_products,
+            catalog::catalog_product_detail,
             catalog::catalog_update,
             catalog::stock_receive,
             catalog::stock_adjust,

@@ -3,8 +3,9 @@ use crate::services::{
     auth::{Role, Sessions},
     licensing::ensure_active,
 };
-use rusqlite::{Connection, Row, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, State};
 
 const MAX_AMOUNT: i64 = 999_999_999;
@@ -69,6 +70,62 @@ pub struct CreateItem {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CreateProduct {
+    request_id: String,
+    name: String,
+    brand: String,
+    image_type: Option<String>,
+    image_data: Option<String>,
+    variants: Vec<CreateProductVariant>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateProductVariant {
+    label: String,
+    sku: String,
+    sku_generated: bool,
+    barcode: Option<String>,
+    price_minor: i64,
+    reorder_level: i64,
+    opening_quantity: Option<i64>,
+    image_type: Option<String>,
+    image_data: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddProductVariant {
+    request_id: String,
+    product_id: i64,
+    variant: CreateProductVariant,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductSummary {
+    id: i64,
+    name: String,
+    brand: String,
+    variant_count: i64,
+    image_type: Option<String>,
+    image_data: Option<String>,
+    matched_variant_id: Option<i64>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductDetail {
+    id: i64,
+    name: String,
+    brand: String,
+    image_type: Option<String>,
+    image_data: Option<String>,
+    variants: Vec<CatalogItem>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StockReceipt {
     variant_id: i64,
     quantity: i64,
@@ -91,6 +148,7 @@ pub struct StockMovement {
 pub enum CatalogError {
     InvalidInput,
     DuplicateIdentifier,
+    RequestConflict,
     ItemUnavailable,
     StockLimit,
     InsufficientStock,
@@ -146,6 +204,99 @@ pub fn catalog_create(
         .map_err(|_| CatalogError::StorageUnavailable)?;
     authorize_owner(&sessions, &token)?;
     create(&mut connection, item)
+}
+
+#[tauri::command]
+pub fn catalog_sku_suggest(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+    database: State<'_, Database>,
+    token: String,
+    count: Option<u8>,
+) -> Result<Vec<String>, CatalogError> {
+    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    let connection = database
+        .lock()
+        .map_err(|_| CatalogError::StorageUnavailable)?;
+    sessions
+        .operator(&token)
+        .map_err(|_| CatalogError::Unauthorized)?;
+    suggest_skus(&connection, count.unwrap_or(1))
+}
+
+#[tauri::command]
+pub fn catalog_create_product(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+    database: State<'_, Database>,
+    token: String,
+    product: CreateProduct,
+) -> Result<ProductDetail, CatalogError> {
+    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    let mut connection = database
+        .lock()
+        .map_err(|_| CatalogError::StorageUnavailable)?;
+    let operator_id = authorize_owner(&sessions, &token)?;
+    create_product(&mut connection, product, operator_id)
+}
+
+#[tauri::command]
+pub fn catalog_add_variant(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+    database: State<'_, Database>,
+    token: String,
+    input: AddProductVariant,
+) -> Result<CatalogItem, CatalogError> {
+    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    let mut connection = database
+        .lock()
+        .map_err(|_| CatalogError::StorageUnavailable)?;
+    let operator_id = authorize_owner(&sessions, &token)?;
+    add_product_variant(&mut connection, input, operator_id)
+}
+
+#[tauri::command]
+pub fn catalog_products(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+    database: State<'_, Database>,
+    token: String,
+    search: Option<String>,
+    offset: Option<u32>,
+    limit: Option<u8>,
+) -> Result<Vec<ProductSummary>, CatalogError> {
+    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    let connection = database
+        .lock()
+        .map_err(|_| CatalogError::StorageUnavailable)?;
+    sessions
+        .operator(&token)
+        .map_err(|_| CatalogError::Unauthorized)?;
+    product_summaries(
+        &connection,
+        search.as_deref().unwrap_or(""),
+        offset.unwrap_or(0),
+        limit.unwrap_or(50),
+    )
+}
+
+#[tauri::command]
+pub fn catalog_product_detail(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+    database: State<'_, Database>,
+    token: String,
+    product_id: i64,
+) -> Result<ProductDetail, CatalogError> {
+    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    let connection = database
+        .lock()
+        .map_err(|_| CatalogError::StorageUnavailable)?;
+    sessions
+        .operator(&token)
+        .map_err(|_| CatalogError::Unauthorized)?;
+    product_detail(&connection, product_id)
 }
 
 #[tauri::command]
@@ -338,6 +489,426 @@ fn authorize_owner(sessions: &Sessions, token: &str) -> Result<i64, CatalogError
     }
 }
 
+fn suggest_skus(connection: &Connection, count: u8) -> Result<Vec<String>, CatalogError> {
+    if !(1..=20).contains(&count) {
+        return Err(CatalogError::InvalidInput);
+    }
+    let mut next = connection.query_row(
+        "SELECT next_value FROM sku_allocation WHERE id = 1",
+        [],
+        |row| row.get::<_, i64>(0),
+    )?;
+    let mut suggestions = Vec::with_capacity(count as usize);
+    while suggestions.len() < count as usize {
+        let candidate = format!("FLOW-{next:06}");
+        next += 1;
+        if !identifier_used(connection, &candidate)? {
+            suggestions.push(candidate);
+        }
+    }
+    Ok(suggestions)
+}
+
+fn product_summaries(
+    connection: &Connection,
+    search: &str,
+    offset: u32,
+    limit: u8,
+) -> Result<Vec<ProductSummary>, CatalogError> {
+    if search.chars().count() > 120 || limit == 0 || limit > 100 {
+        return Err(CatalogError::InvalidInput);
+    }
+    let query = search.trim();
+    let pattern = format!("%{query}%");
+    let mut statement = connection.prepare(
+        "SELECT p.id, p.name, p.brand, COUNT(v.id), p.image_type, p.image_data,
+         (SELECT v2.id FROM product_variants v2
+          WHERE v2.product_id = p.id AND v2.archived = 0
+            AND (?1 <> '' AND (v2.sku LIKE ?2 COLLATE NOCASE OR v2.barcode LIKE ?2 COLLATE NOCASE))
+          ORDER BY v2.id LIMIT 1)
+         FROM products p LEFT JOIN product_variants v ON v.product_id = p.id
+         WHERE (?1 = '' OR p.name LIKE ?2 COLLATE NOCASE OR p.brand LIKE ?2 COLLATE NOCASE
+           OR EXISTS (SELECT 1 FROM product_variants vs WHERE vs.product_id = p.id AND vs.archived = 0
+             AND (vs.sku LIKE ?2 COLLATE NOCASE OR vs.barcode LIKE ?2 COLLATE NOCASE)))
+         GROUP BY p.id ORDER BY p.name COLLATE NOCASE, p.id LIMIT ?3 OFFSET ?4",
+    )?;
+    statement
+        .query_map(
+            params![query, pattern, limit as i64, offset as i64],
+            |row| {
+                Ok(ProductSummary {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    brand: row.get(2)?,
+                    variant_count: row.get(3)?,
+                    image_type: row.get(4)?,
+                    image_data: row.get(5)?,
+                    matched_variant_id: row.get(6)?,
+                })
+            },
+        )?
+        .collect::<Result<_, _>>()
+        .map_err(Into::into)
+}
+
+fn product_detail(connection: &Connection, product_id: i64) -> Result<ProductDetail, CatalogError> {
+    if product_id <= 0 {
+        return Err(CatalogError::InvalidInput);
+    }
+    let parent = connection
+        .query_row(
+            "SELECT id, name, brand, image_type, image_data FROM products WHERE id = ?1",
+            [product_id],
+            |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                ))
+            },
+        )
+        .optional()?
+        .ok_or(CatalogError::ItemUnavailable)?;
+    let mut statement = connection.prepare(&format!(
+        "{CATALOG_COLUMNS}, v.image_type, v.image_data {CATALOG_FROM}
+         WHERE v.product_id = ?1 ORDER BY v.label COLLATE NOCASE, v.id"
+    ))?;
+    let variants = statement
+        .query_map([product_id], catalog_row)?
+        .collect::<Result<_, _>>()?;
+    Ok(ProductDetail {
+        id: parent.0,
+        name: parent.1,
+        brand: parent.2,
+        image_type: parent.3,
+        image_data: parent.4,
+        variants,
+    })
+}
+
+fn validate_request_id(request_id: &str) -> Result<(), CatalogError> {
+    if request_id.trim().is_empty() || request_id.chars().count() > 128 {
+        Err(CatalogError::InvalidInput)
+    } else {
+        Ok(())
+    }
+}
+
+fn request_hash(fields: &[String]) -> String {
+    let mut digest = Sha256::new();
+    for field in fields {
+        digest.update((field.len() as u64).to_be_bytes());
+        digest.update(field.as_bytes());
+    }
+    digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn product_request_hash(product: &CreateProduct) -> String {
+    let mut fields = vec![
+        product.name.trim().to_string(),
+        product.brand.trim().to_string(),
+        product.image_type.clone().unwrap_or_default(),
+        product.image_data.clone().unwrap_or_default(),
+    ];
+    for variant in &product.variants {
+        fields.extend([
+            variant.label.trim().to_string(),
+            variant.sku.trim().to_string(),
+            variant.sku_generated.to_string(),
+            variant.barcode.clone().unwrap_or_default(),
+            variant.price_minor.to_string(),
+            variant.reorder_level.to_string(),
+            variant.opening_quantity.unwrap_or(0).to_string(),
+            variant.image_type.clone().unwrap_or_default(),
+            variant.image_data.clone().unwrap_or_default(),
+        ]);
+    }
+    request_hash(&fields)
+}
+
+fn variant_request_hash(input: &AddProductVariant) -> String {
+    request_hash(&[
+        input.product_id.to_string(),
+        input.variant.label.trim().to_string(),
+        input.variant.sku.trim().to_string(),
+        input.variant.sku_generated.to_string(),
+        input.variant.barcode.clone().unwrap_or_default(),
+        input.variant.price_minor.to_string(),
+        input.variant.reorder_level.to_string(),
+        input.variant.opening_quantity.unwrap_or(0).to_string(),
+        input.variant.image_type.clone().unwrap_or_default(),
+        input.variant.image_data.clone().unwrap_or_default(),
+    ])
+}
+
+fn replay_request(
+    transaction: &Transaction<'_>,
+    request_id: &str,
+    operator_id: i64,
+    hash: &str,
+) -> Result<Option<(i64, Option<i64>)>, CatalogError> {
+    let previous = transaction.query_row(
+        "SELECT product_id, result_variant_id, operator_id, request_hash FROM catalog_requests WHERE request_id = ?1",
+        [request_id],
+        |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<i64>>(1)?, row.get::<_, i64>(2)?, row.get::<_, String>(3)?)),
+    ).optional()?;
+    match previous {
+        None => Ok(None),
+        Some((product_id, variant_id, saved_operator, saved_hash))
+            if saved_operator == operator_id && saved_hash == hash =>
+        {
+            Ok(Some((product_id, variant_id)))
+        }
+        Some(_) => Err(CatalogError::RequestConflict),
+    }
+}
+
+fn save_request(
+    transaction: &Transaction<'_>,
+    request_id: &str,
+    operator_id: i64,
+    product_id: i64,
+    variant_id: Option<i64>,
+    hash: &str,
+) -> Result<(), CatalogError> {
+    transaction.execute(
+        "INSERT INTO catalog_requests (request_id, operator_id, product_id, result_variant_id, request_hash) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![request_id, operator_id, product_id, variant_id, hash],
+    )?;
+    Ok(())
+}
+
+fn identifier_used(connection: &Connection, identifier: &str) -> Result<bool, CatalogError> {
+    Ok(connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM product_variants WHERE sku = ?1 COLLATE NOCASE OR barcode = ?1 COLLATE NOCASE)",
+        [identifier],
+        |row| row.get(0),
+    )?)
+}
+
+fn allocate_sku(
+    transaction: &Transaction<'_>,
+    preferred: &str,
+    generated: bool,
+) -> Result<String, CatalogError> {
+    let requested = preferred.trim();
+    if !generated && !valid_identifier(requested) {
+        return Err(CatalogError::InvalidInput);
+    }
+    if !generated && identifier_used(transaction, requested)? {
+        return Err(CatalogError::DuplicateIdentifier);
+    }
+    if !generated {
+        return Ok(requested.to_string());
+    }
+    if generated
+        && !requested.is_empty()
+        && valid_identifier(requested)
+        && !identifier_used(transaction, requested)?
+    {
+        bump_sku_sequence(transaction, requested)?;
+        return Ok(requested.to_string());
+    }
+    let mut next: i64 = transaction.query_row(
+        "SELECT next_value FROM sku_allocation WHERE id = 1",
+        [],
+        |row| row.get(0),
+    )?;
+    loop {
+        let candidate = format!("FLOW-{next:06}");
+        next += 1;
+        if !identifier_used(transaction, &candidate)? {
+            transaction.execute(
+                "UPDATE sku_allocation SET next_value = ?1 WHERE id = 1",
+                [next],
+            )?;
+            return Ok(candidate);
+        }
+    }
+}
+
+fn bump_sku_sequence(transaction: &Transaction<'_>, sku: &str) -> Result<(), CatalogError> {
+    if let Some(number) = sku
+        .strip_prefix("FLOW-")
+        .and_then(|suffix| suffix.parse::<i64>().ok())
+    {
+        transaction.execute(
+            "UPDATE sku_allocation SET next_value = MAX(next_value, ?1) WHERE id = 1",
+            [number.saturating_add(1)],
+        )?;
+    }
+    Ok(())
+}
+
+fn valid_identifier(identifier: &str) -> bool {
+    !identifier.is_empty() && identifier.chars().count() <= 64
+}
+
+fn validate_variant(input: &CreateProductVariant) -> Result<(), CatalogError> {
+    let label = input.label.trim();
+    let barcode = input.barcode.as_deref().unwrap_or("").trim();
+    if label.chars().count() > 120
+        || barcode.chars().count() > 64
+        || !(0..=MAX_AMOUNT).contains(&input.price_minor)
+        || !(0..=MAX_AMOUNT).contains(&input.reorder_level)
+        || !(0..=MAX_AMOUNT).contains(&input.opening_quantity.unwrap_or(0))
+    {
+        return Err(CatalogError::InvalidInput);
+    }
+    validate_image(input.image_type.as_deref(), input.image_data.as_deref())?;
+    Ok(())
+}
+
+fn insert_variant(
+    transaction: &Transaction<'_>,
+    product_id: i64,
+    input: &CreateProductVariant,
+    operator_id: i64,
+) -> Result<CatalogItem, CatalogError> {
+    validate_variant(input)?;
+    let sku = allocate_sku(transaction, &input.sku, input.sku_generated)?;
+    let barcode = input.barcode.as_deref().unwrap_or("").trim();
+    if !barcode.is_empty() && !valid_identifier(barcode) {
+        return Err(CatalogError::InvalidInput);
+    }
+    if !barcode.is_empty() && identifier_used(transaction, barcode)? {
+        return Err(CatalogError::DuplicateIdentifier);
+    }
+    let (image_type, image_data) =
+        validate_image(input.image_type.as_deref(), input.image_data.as_deref())?;
+    transaction.execute(
+        "INSERT INTO product_variants (product_id, label, sku, barcode, price_minor, reorder_level, image_type, image_data)
+         VALUES (?1, ?2, ?3, NULLIF(?4, ''), ?5, ?6, ?7, ?8)",
+        params![product_id, input.label.trim(), sku, barcode, input.price_minor, input.reorder_level, image_type, image_data],
+    ).map_err(map_identifier_error)?;
+    let variant_id = transaction.last_insert_rowid();
+    let opening = input.opening_quantity.unwrap_or(0);
+    if opening > 0 {
+        transaction.execute(
+            "UPDATE product_variants SET stock_quantity = ?1 WHERE id = ?2",
+            params![opening, variant_id],
+        )?;
+        transaction.execute(
+            "INSERT INTO stock_movements (variant_id, kind, quantity_delta, note, operator_id) VALUES (?1, 'receipt', ?2, 'Opening stock', ?3)",
+            params![variant_id, opening, operator_id],
+        )?;
+    }
+    query_item(transaction, variant_id)
+}
+
+fn map_identifier_error(error: rusqlite::Error) -> CatalogError {
+    match error {
+        rusqlite::Error::SqliteFailure(failure, _)
+            if failure.code == rusqlite::ErrorCode::ConstraintViolation =>
+        {
+            CatalogError::DuplicateIdentifier
+        }
+        other => CatalogError::from(other),
+    }
+}
+
+fn create_product(
+    connection: &mut Connection,
+    product: CreateProduct,
+    operator_id: i64,
+) -> Result<ProductDetail, CatalogError> {
+    validate_request_id(&product.request_id)?;
+    if product.name.trim().is_empty()
+        || product.name.trim().chars().count() > 120
+        || product.brand.trim().chars().count() > 120
+        || product.variants.is_empty()
+        || product.variants.len() > 100
+    {
+        return Err(CatalogError::InvalidInput);
+    }
+    let (image_type, image_data) =
+        validate_image(product.image_type.as_deref(), product.image_data.as_deref())?;
+    for variant in &product.variants {
+        validate_variant(variant)?;
+    }
+    let hash = product_request_hash(&product);
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if let Some((product_id, _)) =
+        replay_request(&transaction, &product.request_id, operator_id, &hash)?
+    {
+        return product_detail(&transaction, product_id);
+    }
+    transaction.execute(
+        "INSERT INTO products (name, brand, image_type, image_data) VALUES (?1, ?2, ?3, ?4)",
+        params![
+            product.name.trim(),
+            product.brand.trim(),
+            image_type,
+            image_data
+        ],
+    )?;
+    let product_id = transaction.last_insert_rowid();
+    for variant in &product.variants {
+        insert_variant(&transaction, product_id, variant, operator_id)?;
+    }
+    save_request(
+        &transaction,
+        &product.request_id,
+        operator_id,
+        product_id,
+        None,
+        &hash,
+    )?;
+    let detail = product_detail(&transaction, product_id)?;
+    transaction.commit()?;
+    Ok(detail)
+}
+
+fn add_product_variant(
+    connection: &mut Connection,
+    input: AddProductVariant,
+    operator_id: i64,
+) -> Result<CatalogItem, CatalogError> {
+    validate_request_id(&input.request_id)?;
+    if input.product_id <= 0 {
+        return Err(CatalogError::InvalidInput);
+    }
+    validate_variant(&input.variant)?;
+    let hash = variant_request_hash(&input);
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if let Some((product_id, variant_id)) =
+        replay_request(&transaction, &input.request_id, operator_id, &hash)?
+    {
+        if product_id != input.product_id {
+            return Err(CatalogError::RequestConflict);
+        }
+        return query_item(
+            &transaction,
+            variant_id.ok_or(CatalogError::RequestConflict)?,
+        );
+    }
+    let exists: bool = transaction.query_row(
+        "SELECT EXISTS(SELECT 1 FROM products WHERE id = ?1)",
+        [input.product_id],
+        |row| row.get(0),
+    )?;
+    if !exists {
+        return Err(CatalogError::ItemUnavailable);
+    }
+    let item = insert_variant(&transaction, input.product_id, &input.variant, operator_id)?;
+    save_request(
+        &transaction,
+        &input.request_id,
+        operator_id,
+        input.product_id,
+        Some(item.id),
+        &hash,
+    )?;
+    transaction.commit()?;
+    Ok(item)
+}
+
 fn create(connection: &mut Connection, item: CreateItem) -> Result<CatalogItem, CatalogError> {
     let name = item.name.trim();
     let brand = item.brand.trim();
@@ -481,6 +1052,44 @@ fn catalog_row(row: &Row<'_>) -> rusqlite::Result<CatalogItem> {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    fn create_request(request_id: &str, sku: &str) -> CreateProduct {
+        CreateProduct {
+            request_id: request_id.into(),
+            name: "Grouped lipstick".into(),
+            brand: "Flowery".into(),
+            image_type: Some("builtin".into()),
+            image_data: Some("lipstick".into()),
+            variants: vec![
+                CreateProductVariant {
+                    label: "Rose".into(),
+                    sku: sku.into(),
+                    sku_generated: true,
+                    barcode: None,
+                    price_minor: 12000,
+                    reorder_level: 2,
+                    opening_quantity: Some(3),
+                    image_type: None,
+                    image_data: None,
+                },
+                CreateProductVariant {
+                    label: "Berry".into(),
+                    sku: "BERRY-01".into(),
+                    sku_generated: false,
+                    barcode: Some("123456".into()),
+                    price_minor: 13000,
+                    reorder_level: 1,
+                    opening_quantity: Some(2),
+                    image_type: Some("builtin".into()),
+                    image_data: Some("serum".into()),
+                },
+            ],
+        }
+    }
+
+    fn add_owner(database: &Connection) {
+        database.execute("INSERT INTO operators (id, username, password_hash, role) VALUES (1, 'owner', 'hash', 'owner')", []).unwrap();
+    }
 
     #[test]
     fn inventory_balance_and_ledger_commit_together() {
@@ -701,5 +1310,178 @@ mod tests {
         assert_eq!(preserved.price_minor, 16_000);
         assert_eq!(preserved.image_type.as_deref(), Some("builtin"));
         assert_eq!(preserved.image_data.as_deref(), Some("lipstick"));
+    }
+
+    #[test]
+    fn grouped_create_retries_once_and_conflicts_on_changed_payload() {
+        let mut database = crate::db::open(Path::new(":memory:")).unwrap();
+        add_owner(&database);
+        let saved =
+            create_product(&mut database, create_request("create-1", "FLOW-000001"), 1).unwrap();
+        let replay =
+            create_product(&mut database, create_request("create-1", "FLOW-000001"), 1).unwrap();
+        assert_eq!(saved.id, replay.id);
+        assert_eq!(saved.variants.len(), 2);
+        assert_eq!(
+            saved.variants[0].stock_quantity + saved.variants[1].stock_quantity,
+            5
+        );
+        let movements: i64 = database
+            .query_row("SELECT COUNT(*) FROM stock_movements", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(movements, 2);
+        let mut changed = create_request("create-1", "FLOW-000001");
+        changed.variants[0].price_minor += 1;
+        assert_eq!(
+            create_product(&mut database, changed, 1),
+            Err(CatalogError::RequestConflict)
+        );
+        assert_eq!(saved.image_data.as_deref(), Some("lipstick"));
+        assert_eq!(saved.variants[1].image_data, None);
+        assert_eq!(saved.variants[0].image_data.as_deref(), Some("serum"));
+    }
+
+    #[test]
+    fn grouped_create_rolls_back_everything_when_opening_movement_fails() {
+        let mut database = crate::db::open(Path::new(":memory:")).unwrap();
+        add_owner(&database);
+        database.execute_batch("CREATE TEMP TRIGGER fail_opening BEFORE INSERT ON stock_movements BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;").unwrap();
+        assert_eq!(
+            create_product(&mut database, create_request("rollback", "FLOW-000001"), 1),
+            Err(CatalogError::StorageUnavailable)
+        );
+        let counts: (i64, i64, i64) = database.query_row(
+            "SELECT (SELECT COUNT(*) FROM products), (SELECT COUNT(*) FROM product_variants), (SELECT COUNT(*) FROM catalog_requests)", [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        ).unwrap();
+        assert_eq!(counts, (0, 0, 0));
+    }
+
+    #[test]
+    fn generated_sku_collision_allocates_next_but_manual_collision_fails() {
+        let mut database = crate::db::open(Path::new(":memory:")).unwrap();
+        add_owner(&database);
+        let first =
+            create_product(&mut database, create_request("sku-1", "FLOW-000001"), 1).unwrap();
+        assert_eq!(first.variants[1].sku, "FLOW-000001");
+        assert_eq!(
+            database
+                .query_row(
+                    "SELECT next_value FROM sku_allocation WHERE id = 1",
+                    [],
+                    |row| row.get::<_, i64>(0)
+                )
+                .unwrap(),
+            2
+        );
+        let mut generated = CreateProduct {
+            request_id: "sku-2".into(),
+            ..create_request("unused", "FLOW-000001")
+        };
+        generated.variants.truncate(1);
+        let second = create_product(&mut database, generated, 1).unwrap();
+        assert_eq!(second.variants[0].sku, "FLOW-000002");
+        let mut manual = create_request("sku-3", "FLOW-000001");
+        manual.variants.truncate(1);
+        manual.variants[0].sku_generated = false;
+        assert_eq!(
+            create_product(&mut database, manual, 1),
+            Err(CatalogError::DuplicateIdentifier)
+        );
+    }
+
+    #[test]
+    fn bounded_product_reads_search_and_add_variant_preserve_parent_identity() {
+        let mut database = crate::db::open(Path::new(":memory:")).unwrap();
+        add_owner(&database);
+        let saved =
+            create_product(&mut database, create_request("read-1", "FLOW-000001"), 1).unwrap();
+        let matches = product_summaries(&database, "123456", 0, 20).unwrap();
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].id, saved.id);
+        assert_eq!(matches[0].matched_variant_id, Some(saved.variants[0].id));
+        assert!(matches!(
+            product_summaries(&database, "", 0, 101),
+            Err(CatalogError::InvalidInput)
+        ));
+        let detail = product_detail(&database, saved.id).unwrap();
+        assert_eq!(detail.variants.len(), 2);
+        let added = add_product_variant(
+            &mut database,
+            AddProductVariant {
+                request_id: "add-1".into(),
+                product_id: saved.id,
+                variant: CreateProductVariant {
+                    label: "New shade".into(),
+                    sku: "NEW-01".into(),
+                    sku_generated: false,
+                    barcode: None,
+                    price_minor: 9000,
+                    reorder_level: 0,
+                    opening_quantity: None,
+                    image_type: None,
+                    image_data: None,
+                },
+            },
+            1,
+        )
+        .unwrap();
+        assert_eq!(
+            product_detail(&database, saved.id).unwrap().variants.len(),
+            3
+        );
+        assert_eq!(added.stock_quantity, 0);
+    }
+
+    #[test]
+    fn version_five_migration_adds_product_photos_and_sku_allocation_without_changing_ids() {
+        let mut database = rusqlite::Connection::open_in_memory().unwrap();
+        for migration in &crate::db::MIGRATIONS[..5] {
+            database.execute_batch(migration).unwrap();
+        }
+        database.pragma_update(None, "user_version", 5).unwrap();
+        database
+            .execute("INSERT INTO products (id, name) VALUES (41, 'Legacy')", [])
+            .unwrap();
+        database.execute("INSERT INTO product_variants (id, product_id, sku, price_minor) VALUES (73, 41, 'LEG-73', 500)", []).unwrap();
+        crate::db::migrate(&mut database).unwrap();
+        let legacy: (i64, i64, Option<String>) = database.query_row(
+            "SELECT p.id, v.id, p.image_data FROM products p JOIN product_variants v ON v.product_id = p.id WHERE p.id = 41",
+            [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        ).unwrap();
+        assert_eq!(legacy, (41, 73, None));
+        assert_eq!(
+            suggest_skus(&database, 2).unwrap(),
+            vec!["FLOW-000001", "FLOW-000002"]
+        );
+    }
+
+    #[test]
+    fn concurrent_generated_sku_saves_allocate_distinct_codes() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("catalog.sqlite3");
+        let initial = crate::db::open(&path).unwrap();
+        add_owner(&initial);
+        drop(initial);
+        let workers = (0..2)
+            .map(|index| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    let mut database = crate::db::open(&path).unwrap();
+                    let mut product = create_request(&format!("concurrent-{index}"), "FLOW-000001");
+                    product.name = format!("Product {index}");
+                    product.variants.truncate(1);
+                    create_product(&mut database, product, 1).unwrap().variants[0]
+                        .sku
+                        .clone()
+                })
+            })
+            .collect::<Vec<_>>();
+        let mut skus = workers
+            .into_iter()
+            .map(|worker| worker.join().unwrap())
+            .collect::<Vec<_>>();
+        skus.sort();
+        assert_eq!(skus, vec!["FLOW-000001", "FLOW-000002"]);
     }
 }
