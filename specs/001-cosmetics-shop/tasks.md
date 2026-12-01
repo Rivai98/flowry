@@ -1,7 +1,7 @@
 # Tasks · Flowery Cosmetics Shop Core
 
 **Feature**: `001-cosmetics-shop`
-**Branch**: `codex/001-flowery-core`
+**Branch**: `001-flowery-core`
 **Plan**: [Plan 001](plan.md) · **Spec**: [Spec 001](spec.md)
 **Detailed Feature Checklists**: [Sales](../002-sales/tasks.md) · [Inventory](../003-inventory/tasks.md) · [Offline Activation](../004-activation/tasks.md) · [Local Update](../005-local-update/tasks.md)
 

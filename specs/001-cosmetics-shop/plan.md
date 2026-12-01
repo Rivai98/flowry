@@ -1,7 +1,7 @@
 # Implementation Plan · Flowery Cosmetics Shop Core
 
 **Feature**: `001-cosmetics-shop`
-**Branch**: `codex/001-flowery-core`
+**Branch**: `001-flowery-core`
 **Baseline Version**: `0.1.2`
 **Specification**: [Spec 001](spec.md)
 **Preserved Feature Plans**: [Sales](../002-sales/plan.md) · [Inventory](../003-inventory/plan.md) · [Offline Activation](../004-activation/plan.md) · [Local Update](../005-local-update/plan.md)

@@ -1,7 +1,7 @@
 # Feature Specification · Flowery Cosmetics Shop Core
 
 **Feature**: `001-cosmetics-shop`
-**Branch**: `codex/001-flowery-core`
+**Branch**: `001-flowery-core`
 **Baseline Version**: `0.1.2`
 **Status**: Proposed Active Baseline (Pending Explicit User Approval)
 **Related Specifications**: [Sales](../002-sales/spec.md) · [Inventory](../003-inventory/spec.md) · [Offline Activation](../004-activation/spec.md) · [Local Update](../005-local-update/spec.md)
