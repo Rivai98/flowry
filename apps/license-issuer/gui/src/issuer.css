@@ -1,0 +1,52 @@
+:root {
+  font-family: "Cairo Variable", "Segoe UI", sans-serif;
+  color: #183634;
+  background: #eff6f3;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, p { margin: 0; }
+
+main {
+  width: min(100% - 3rem, 37rem);
+  margin: 2.25rem auto 3rem;
+}
+
+header { margin-block-end: 1.05rem; }
+header span { color: #366c65; font-weight: 700; }
+header h1 { font-size: 2rem; line-height: 1.4; }
+
+form, .token, .key-row {
+  padding: 1rem 1.25rem;
+  border: 1px solid #c9ded8;
+  border-radius: .75rem;
+  background: #fff;
+}
+
+form, .token { display: grid; gap: .5rem; }
+form, .token, .error { margin-block-start: .8rem; }
+.key-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.key-row p { overflow-wrap: anywhere; }
+label { font-weight: 720; }
+
+button, input, textarea { font: inherit; }
+button, input, textarea { border: 1px solid #accac2; border-radius: .45rem; }
+input, textarea { width: 100%; padding: .45rem .68rem; font-family: ui-monospace, monospace; }
+input[type="number"] { width: 10rem; }
+textarea { resize: vertical; }
+
+button {
+  min-height: 2.55rem;
+  justify-self: start;
+  padding: .28rem .85rem;
+  background: #eff8f5;
+  color: #183634;
+  font-weight: 750;
+}
+
+button:not(:disabled) { cursor: pointer; }
+button:disabled { opacity: .48; }
+.primary { margin-block-start: .3rem; background: #215c54; color: #fff; border-color: #215c54; }
+.error { color: #96304c; }
+:focus-visible { outline: 2px solid #277e74; outline-offset: 2px; }

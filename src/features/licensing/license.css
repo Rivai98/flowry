@@ -1,0 +1,70 @@
+.license-shell {
+  display: grid;
+  min-height: 100vh;
+  align-items: center;
+  justify-items: center;
+  padding: clamp(1rem, 5vw, 3rem);
+}
+
+.license-card {
+  display: grid;
+  width: min(100%, 34rem);
+  gap: 1.05rem;
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+
+.license-card h1 {
+  color: var(--plum);
+  font-size: 1.65rem;
+  font-weight: 850;
+}
+
+.license-card p {
+  color: var(--muted);
+}
+
+.license-field,
+.license-form {
+  display: grid;
+  gap: .45rem;
+}
+
+.license-form {
+  gap: .9rem;
+}
+
+.license-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+
+.license-field label {
+  font-weight: 750;
+}
+
+.license-field input,
+.license-field textarea {
+  width: 100%;
+  padding: .6rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  font-family: ui-monospace, monospace;
+  font-size: .875rem;
+}
+
+.license-field textarea {
+  resize: vertical;
+}
+
+.license-card .license-error {
+  color: #9c263b;
+}
+
+.license-loading {
+  padding: 2rem;
+  text-align: center;
+}
