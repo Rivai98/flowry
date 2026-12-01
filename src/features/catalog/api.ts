@@ -23,11 +23,19 @@ export type ProductSummary = {
   activeVariantCount: number;
   imageType: "builtin" | "custom" | null;
   imageData: string | null;
+  simplePriceMinor: number | null;
+  simpleStockQuantity: number | null;
   matchedVariantId: number | null;
 };
 
-export type ProductDetail = Omit<ProductSummary, "variantCount" | "matchedVariantId"> & {
+export type ProductDetail = Omit<ProductSummary, "variantCount" | "matchedVariantId" | "simplePriceMinor" | "simpleStockQuantity"> & {
   variants: CatalogItem[];
+};
+
+export type ExactCodeResolution = {
+  status: "found" | "archived" | "missing" | "ambiguous";
+  productId: number | null;
+  item: CatalogItem | null;
 };
 
 export type ProductVariantInput = {
@@ -90,6 +98,8 @@ export const catalogApi = {
     invoke<StockMovement[]>("stock_history", { token, variantId, beforeId }),
   products: (token: string, search: string, offset: number, limit = 50, includeArchived = false) =>
     invoke<ProductSummary[]>("catalog_products", { token, search, offset, limit, includeArchived }),
+  resolveCode: (token: string, code: string) =>
+    invoke<ExactCodeResolution>("catalog_resolve_code", { token, code }),
   productDetail: (token: string, productId: number) =>
     invoke<ProductDetail>("catalog_product_detail", { token, productId }),
   suggestSkus: (token: string, count: number) =>

@@ -119,6 +119,8 @@ pub struct ProductSummary {
     active_variant_count: i64,
     image_type: Option<String>,
     image_data: Option<String>,
+    simple_price_minor: Option<i64>,
+    simple_stock_quantity: Option<i64>,
     matched_variant_id: Option<i64>,
 }
 
@@ -131,6 +133,14 @@ pub struct ProductDetail {
     image_type: Option<String>,
     image_data: Option<String>,
     variants: Vec<CatalogItem>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExactCodeResolution {
+    status: &'static str,
+    product_id: Option<i64>,
+    item: Option<CatalogItem>,
 }
 
 #[derive(Deserialize)]
@@ -290,6 +300,24 @@ pub fn catalog_products(
         limit.unwrap_or(50),
         include_archived.unwrap_or(false),
     )
+}
+
+#[tauri::command]
+pub fn catalog_resolve_code(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+    database: State<'_, Database>,
+    token: String,
+    code: String,
+) -> Result<ExactCodeResolution, CatalogError> {
+    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    let connection = database
+        .lock()
+        .map_err(|_| CatalogError::StorageUnavailable)?;
+    sessions
+        .operator(&token)
+        .map_err(|_| CatalogError::Unauthorized)?;
+    resolve_code(&connection, &code)
 }
 
 #[tauri::command]
@@ -572,6 +600,8 @@ fn product_summaries(
     let pattern = format!("%{query}%");
     let mut statement = connection.prepare(
         "SELECT p.id, p.name, p.brand, COUNT(v.id), SUM(CASE WHEN v.archived = 0 THEN 1 ELSE 0 END), p.image_type, p.image_data,
+         CASE WHEN COUNT(v.id) = 1 THEN MAX(v.price_minor) END,
+         CASE WHEN COUNT(v.id) = 1 THEN MAX(v.stock_quantity) END,
          (SELECT v2.id FROM product_variants v2
           WHERE v2.product_id = p.id AND (?5 <> 0 OR v2.archived = 0)
             AND (?1 <> '' AND (v2.sku LIKE ?2 COLLATE NOCASE OR v2.barcode LIKE ?2 COLLATE NOCASE))
@@ -600,7 +630,9 @@ fn product_summaries(
                     active_variant_count: row.get(4)?,
                     image_type: row.get(5)?,
                     image_data: row.get(6)?,
-                    matched_variant_id: row.get(7)?,
+                    simple_price_minor: row.get(7)?,
+                    simple_stock_quantity: row.get(8)?,
+                    matched_variant_id: row.get(9)?,
                 })
             },
         )?
@@ -643,6 +675,30 @@ fn product_detail(connection: &Connection, product_id: i64) -> Result<ProductDet
         image_data: parent.4,
         variants,
     })
+}
+
+fn resolve_code(connection: &Connection, code: &str) -> Result<ExactCodeResolution, CatalogError> {
+    let code = code.trim();
+    if code.is_empty() || code.chars().count() > 64 {
+        return Err(CatalogError::InvalidInput);
+    }
+    let mut statement = connection.prepare(&format!(
+        "{CATALOG_COLUMNS}, v.image_type, v.image_data, p.id {CATALOG_FROM}
+         WHERE v.sku = ?1 COLLATE NOCASE OR v.barcode = ?1 COLLATE NOCASE
+         ORDER BY v.id LIMIT 2"
+    ))?;
+    let found = statement
+        .query_map([code], |row| Ok((catalog_row(row)?, row.get::<_, i64>(12)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    if found.is_empty() {
+        return Ok(ExactCodeResolution { status: "missing", product_id: None, item: None });
+    }
+    if found.len() > 1 {
+        return Ok(ExactCodeResolution { status: "ambiguous", product_id: None, item: None });
+    }
+    let (item, product_id) = found.into_iter().next().expect("one exact code match");
+    let status = if item.archived { "archived" } else { "found" };
+    Ok(ExactCodeResolution { status, product_id: Some(product_id), item: Some(item) })
 }
 
 fn validate_request_id(request_id: &str) -> Result<(), CatalogError> {
@@ -1510,6 +1566,24 @@ mod tests {
             3
         );
         assert_eq!(added.stock_quantity, 0);
+    }
+
+    #[test]
+    fn exact_code_resolution_rejects_cross_field_collision_and_reports_archived_or_missing() {
+        let mut database = crate::db::open(Path::new(":memory:")).unwrap();
+        add_owner(&database);
+        let saved = create_product(&mut database, create_request("scan-resolution", "FLOW-000001"), 1).unwrap();
+        let active_sku = &saved.variants[0].sku;
+        database.execute(
+            "UPDATE product_variants SET barcode = ?1 WHERE id = ?2",
+            params![active_sku, saved.variants[1].id],
+        ).unwrap();
+        assert_eq!(resolve_code(&database, active_sku).unwrap().status, "ambiguous");
+
+        database.execute("UPDATE product_variants SET barcode = NULL WHERE id = ?1", [saved.variants[1].id]).unwrap();
+        database.execute("UPDATE product_variants SET archived = 1 WHERE id = ?1", [saved.variants[0].id]).unwrap();
+        assert_eq!(resolve_code(&database, active_sku).unwrap().status, "archived");
+        assert_eq!(resolve_code(&database, "NO-SUCH-CODE").unwrap().status, "missing");
     }
 
     #[test]

@@ -1,8 +1,8 @@
 import { Banknote, Minus, Plus, ReceiptText, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent, KeyboardEvent, ReactNode } from "react";
 import { formatMoney, formatQuantity, moneyInMinorUnits, moneyPattern } from "../../shared/format";
-import { catalogApi } from "../catalog/api";
+import { catalogApi, catalogError } from "../catalog/api";
 import type { CatalogItem } from "../catalog/api";
 import { checkoutApi, checkoutError } from "./api";
 import type { Receipt } from "./api";
@@ -18,6 +18,8 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [cart, setCart] = useState<Cart>({});
   const [query, setQuery] = useState("");
+  const [terminator, setTerminator] = useState<"Enter" | "Tab">("Enter");
+  const [scanNotice, setScanNotice] = useState("");
   const [tender, setTender] = useState("");
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -25,11 +27,26 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [lastSale, setLastSale] = useState<Receipt | null>(null);
   const [receiptsOpen, setReceiptsOpen] = useState(false);
+  const [pendingScans, setPendingScans] = useState(0);
   const busy = useRef(false);
+  const cartRef = useRef<Cart>({});
+  const scanGeneration = useRef(0);
+  const pendingScansRef = useRef(0);
+  const activeRef = useRef(active);
+  const tokenRef = useRef(token);
+  activeRef.current = active;
+  tokenRef.current = token;
   const attempt = useRef<{ signature: string; requestId: string } | null>(null);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      pendingScansRef.current = 0;
+      setPendingScans(0);
+      return;
+    }
+    pendingScansRef.current = 0;
+    setPendingScans(0);
+    const generation = ++scanGeneration.current;
     let current = true;
     catalogApi.list(token, false).then(
       (catalog) => {
@@ -39,7 +56,13 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
       },
       (failure: unknown) => { if (current) setError(checkoutError(failure)); },
     );
-    return () => { current = false; };
+    return () => {
+      current = false;
+      if (scanGeneration.current === generation) {
+        scanGeneration.current += 1;
+        pendingScansRef.current = 0;
+      }
+    };
   }, [token, reload, active]);
 
   const cartItems = items.flatMap((item) => {
@@ -67,16 +90,63 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
   }
 
   function changeQuantity(item: CatalogItem, change: number) {
-    setCart((current) => {
-      const quantity = (current[item.id] ?? 0) + change;
-      return quantity >= 0 && quantity <= item.stockQuantity
-        ? { ...current, [item.id]: quantity }
-        : current;
+    const quantity = (cartRef.current[item.id] ?? 0) + change;
+    if (quantity < 0 || quantity > item.stockQuantity) return;
+    const next = { ...cartRef.current, [item.id]: quantity };
+    cartRef.current = next;
+    setCart(next);
+  }
+
+  function handleScanKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (!active || pending || busy.current || event.repeat || event.nativeEvent.isComposing || event.key !== terminator) return;
+    const code = query.trim();
+    if (!code || code.length > 64) return;
+    event.preventDefault();
+    setScanNotice("");
+    const generation = scanGeneration.current;
+    const scanToken = token;
+    pendingScansRef.current += 1;
+    setPendingScans(pendingScansRef.current);
+    void catalogApi.resolveCode(scanToken, code).then((result) => {
+      if (!activeRef.current || tokenRef.current !== scanToken || generation !== scanGeneration.current) return;
+      const clearHandledCode = () => setQuery((current) => current.trim() === code ? "" : current);
+      if (result.status === "missing") {
+        setScanNotice("لا يوجد صنف مطابق لهذا الكود. يمكنك متابعة البحث بالاسم أو مراجعة الكود.");
+        return;
+      }
+      if (result.status === "ambiguous") {
+        clearHandledCode();
+        setScanNotice("الكود مرتبط بأكثر من صنف. راجع الأكواد قبل البيع.");
+        return;
+      }
+      if (result.status === "archived" || !result.item) {
+        clearHandledCode();
+        setScanNotice("هذا الصنف مؤرشف ولا يمكن إضافته للبيع.");
+        return;
+      }
+      clearHandledCode();
+      const item = result.item;
+      setItems((current) => current.some((entry) => entry.id === item.id)
+        ? current.map((entry) => entry.id === item.id ? item : entry)
+        : [...current, item]);
+      const quantity = cartRef.current[item.id] ?? 0;
+      if (quantity >= item.stockQuantity) { setScanNotice("وصلت للكمية المتاحة من هذا الصنف."); return; }
+      const next = { ...cartRef.current, [item.id]: quantity + 1 };
+      cartRef.current = next;
+      setCart(next);
+      setScanNotice(`تمت إضافة ${item.name}${item.label ? ` · ${item.label}` : ""} إلى السلة.`);
+    }).catch((failure: unknown) => {
+      if (activeRef.current && tokenRef.current === scanToken && generation === scanGeneration.current) setScanNotice(catalogError(failure));
+    }).finally(() => {
+      if (generation !== scanGeneration.current) return;
+      pendingScansRef.current = Math.max(0, pendingScansRef.current - 1);
+      setPendingScans(pendingScansRef.current);
     });
   }
 
   function sell(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pendingScansRef.current > 0 || busy.current) return;
     const tenderMinor = moneyInMinorUnits(tender);
     const lines = cartItems.map(({ id, quantity }) => ({ variantId: id, quantity }));
     const signature = JSON.stringify({ tenderMinor, lines });
@@ -88,6 +158,7 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
       attempt.current = null;
       setReceipt(sold);
       setLastSale(sold);
+      cartRef.current = {};
       setCart({});
       setTender("");
       setReload((value) => value + 1);
@@ -141,10 +212,12 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
               <h2>الأصناف</h2>
               <search className="catalog-search checkout-search">
                 <Search size={18} aria-hidden="true" />
-                <label htmlFor="checkout-search" className="visually-hidden">بحث عن صنف للبيع</label>
-                <input id="checkout-search" name="query" type="search" placeholder="بحث بالاسم أو الكود أو الباركود"
-                  value={query} onChange={(event) => setQuery(event.target.value)} />
+                <label htmlFor="checkout-search" className="visually-hidden">ابحث بالاسم أو امسح الكود</label>
+                <input id="checkout-search" name="query" type="search" maxLength={120} placeholder="ابحث بالاسم أو امسح الكود"
+                  value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={handleScanKeyDown} />
               </search>
+              <label className="scan-terminator">نهاية المسح<select aria-label="إنهاء المسح بزر" value={terminator} onChange={(event) => setTerminator(event.target.value as "Enter" | "Tab")}><option value="Enter">Enter</option><option value="Tab">Tab</option></select></label>
+              {scanNotice && <p className="message" role="status">{scanNotice}</p>}
               {matches.length === 0 ? <p className="muted">مفيش أصناف مطابقة.</p> : <ul className="checkout-list">
                 {matches.map((item) => (
                   <li key={item.id}>
@@ -182,7 +255,7 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
               <p className="cart-total"><strong>الإجمالي</strong><strong>{formatMoney(total)}</strong></p>
               <form className="stack-form" aria-labelledby="cart-title" onSubmit={sell}>
                 <MoneyInput label="المدفوع نقدًا بالجنيه" value={tender} onChange={setTender} />
-                <button className="button primary" type="submit" disabled={pending || cartItems.length === 0}>
+                <button className="button primary" type="submit" disabled={pending || pendingScans > 0 || cartItems.length === 0}>
                   <Banknote size={19} aria-hidden="true" /> تسجيل البيع
                 </button>
               </form>

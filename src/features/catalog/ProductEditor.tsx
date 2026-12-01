@@ -20,12 +20,13 @@ function newRequestId() {
   return typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function ProductEditor({ token, mode, onCreated, onAdded, onClose }: {
+export function ProductEditor({ token, mode, onCreated, onAdded, onClose, backLabel }: {
   token: string;
   mode: EditorMode;
   onCreated: (product: ProductDetail) => void;
   onAdded: (variant: CatalogItem) => void;
   onClose: () => void;
+  backLabel?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const submitting = useRef(false);
@@ -37,6 +38,7 @@ export function ProductEditor({ token, mode, onCreated, onAdded, onClose }: {
   const [name, setName] = useState("");
   const [brand, setBrand] = useState("");
   const [productImage, setProductImage] = useState<ImageValue>({ imageType: null, imageData: null });
+  const [hasVariants, setHasVariants] = useState(false);
   const [variants, setVariants] = useState<VariantDraft[]>([blankVariant(1)]);
   const [nextKey, setNextKey] = useState(2);
 
@@ -58,7 +60,7 @@ export function ProductEditor({ token, mode, onCreated, onAdded, onClose }: {
     setError("");
     try {
       const [sku] = await catalogApi.suggestSkus(token, 1);
-      if (!sku) throw new Error("تعذر اقتراح كود متغير.");
+      if (!sku) throw new Error("تعذر اقتراح كود للصنف.");
       setVariants((rows) => [...rows, blankVariant(nextKey, sku)]);
       setNextKey((key) => key + 1);
     } catch (failure) { setError(failure instanceof Error ? failure.message : catalogError(failure)); }
@@ -68,7 +70,8 @@ export function ProductEditor({ token, mode, onCreated, onAdded, onClose }: {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current || processingImage) return;
-    const payloadVariants = variants.map(({ key, ...row }) => row);
+    const activeVariants = creating && !hasVariants ? variants.slice(0, 1) : variants;
+    const payloadVariants = activeVariants.map(({ key, ...row }) => row);
     const serialized = mode.type === "create"
       ? JSON.stringify({ name: name.trim(), brand: brand.trim(), imageType: productImage.imageType, imageData: productImage.imageData, variants: payloadVariants })
       : JSON.stringify({ productId: mode.product.id, variant: payloadVariants[0] });
@@ -99,54 +102,58 @@ export function ProductEditor({ token, mode, onCreated, onAdded, onClose }: {
   }
 
   const creating = mode.type === "create";
-  const title = creating ? "إضافة منتج" : `إضافة متغير · ${mode.product.name}`;
+  const title = creating ? "إضافة بضاعة" : `إضافة درجة أو حجم · ${mode.product.name}`;
   const inheritedImage = creating ? productImage : mode.product;
   return <dialog ref={dialog} className="editor product-editor" aria-labelledby="product-editor-title" onCancel={(event) => { event.preventDefault(); if (!submitting.current) onClose(); }}>
     <div className="editor-header"><h2 id="product-editor-title">{title}</h2>
-      <button className="button icon-button" type="button" aria-label="إغلاق" disabled={pending} onClick={onClose}><X size={20} aria-hidden="true" /></button></div>
+      <button className="button secondary" type="button" aria-label={backLabel ?? "إغلاق"} disabled={pending} onClick={onClose}>{backLabel ?? <X size={20} aria-hidden="true" />}</button></div>
     <form onSubmit={save} aria-labelledby="product-editor-title">
       {creating && <div className="editor-fields product-fields">
         <label>اسم المنتج *<input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} autoFocus /></label>
-        <label>الماركة<input maxLength={120} value={brand} onChange={(event) => setBrand(event.target.value)} /></label>
         <ImagePicker imageType={productImage.imageType} imageData={productImage.imageData} processing={processingImage} onProcessing={setProcessingImage}
           onChange={(imageType, imageData) => setProductImage({ imageType, imageData })} onError={setError} title="الصورة الرئيسية للمنتج (اختياري)" />
+        <details className="variant-extra-details"><summary>تفاصيل المنتج</summary><label>الماركة<input maxLength={120} value={brand} onChange={(event) => setBrand(event.target.value)} /></label></details>
       </div>}
       <section className="product-variants-editor" aria-labelledby="variant-fields-title">
-        <div className="product-variants-heading"><h3 id="variant-fields-title">المتغيرات</h3>
-          {creating && <button className="button secondary" type="button" onClick={addRow} disabled={pending || addingVariant || variants.length >= 20}><Plus size={16} aria-hidden="true" /> إضافة متغير</button>}
-        </div>
-        {variants.map((variant, index) => <fieldset className="variant-editor-row" key={variant.key}>
-          {creating && variants.length > 1 && <legend>متغير {index + 1}</legend>}
+        {creating && <label className="archive-filter variant-toggle"><input type="checkbox" checked={hasVariants} onChange={(event) => setHasVariants(event.target.checked)} /> له درجات أو أحجام</label>}
+        {(!creating || hasVariants) && <div className="product-variants-heading"><h3 id="variant-fields-title">الدرجات والأحجام</h3>
+          {creating && <button className="button secondary" type="button" onClick={addRow} disabled={pending || addingVariant || variants.length >= 20}><Plus size={16} aria-hidden="true" /> إضافة درجة أو حجم</button>}
+        </div>}
+        {variants.slice(0, creating && !hasVariants ? 1 : variants.length).map((variant, index) => <fieldset className="variant-editor-row" key={variant.key}>
+          {creating && hasVariants && variants.length > 1 && <legend>درجة أو حجم {index + 1}</legend>}
           <div className="editor-fields product-fields">
-            <label>الدرجة أو الحجم<input maxLength={120} value={variant.label} onChange={(event) => updateVariant(variant.key, { label: event.target.value })} autoFocus={!creating && index === 0} /></label>
-            <label>كود SKU *<input required maxLength={64} dir="auto" spellCheck={false} value={variant.sku} onChange={(event) => updateVariant(variant.key, { sku: event.target.value, skuGenerated: false })} /></label>
-            <label>الباركود<input maxLength={64} dir="ltr" inputMode="numeric" spellCheck={false} value={variant.barcode ?? ""} onChange={(event) => updateVariant(variant.key, { barcode: event.target.value || null })} /></label>
+            {(!creating || hasVariants) && <label>الدرجة أو الحجم{hasVariants && " *"}<input required={hasVariants} maxLength={120} value={variant.label} onChange={(event) => updateVariant(variant.key, { label: event.target.value })} autoFocus={!creating && index === 0} /></label>}
             <label>سعر البيع بالجنيه *<input type="text" dir="ltr" inputMode="decimal" required pattern={moneyPattern} value={variant.priceMinor ? (variant.priceMinor / 100).toFixed(2) : ""} placeholder="125.50" onChange={(event) => {
               const value = event.target.value;
               if (moneyInputPattern.test(value)) updateVariant(variant.key, { priceMinor: value === "" ? 0 : moneyInMinorUnits(value) });
             }} /></label>
-            <label>تنبيه عند كمية<input type="number" min={0} max={maxQuantity} step={1} value={variant.reorderLevel} onChange={(event) => updateVariant(variant.key, { reorderLevel: Number(event.target.value) })} /></label>
-            {creating && <label>كمية أولية (اختياري)<input type="number" min={0} max={maxQuantity} step={1} value={variant.openingQuantity ?? ""} onChange={(event) => updateVariant(variant.key, { openingQuantity: event.target.value === "" ? null : Number(event.target.value) })} /></label>}
-            <ImagePicker imageType={variant.imageType ?? inheritedImage.imageType} imageData={variant.imageType ? variant.imageData : inheritedImage.imageData}
-              showClearButton={variant.imageType !== null} clearLabel="استخدام صورة المنتج" processing={processingImage} onProcessing={setProcessingImage}
-              onChange={(imageType, imageData) => updateVariant(variant.key, { imageType, imageData })} onError={setError}
-              title="صورة خاصة بالمتغير (اختياري · الفارغ يستخدم صورة المنتج)" />
+            {creating && <label>الكمية عند الإضافة<input type="number" min={0} max={maxQuantity} step={1} value={variant.openingQuantity ?? ""} onChange={(event) => updateVariant(variant.key, { openingQuantity: event.target.value === "" ? null : Number(event.target.value) })} /></label>}
+            <details className="variant-extra-details"><summary>تفاصيل إضافية</summary><div className="editor-fields product-fields">
+              <label>كود الصنف *<input required maxLength={64} dir="auto" spellCheck={false} value={variant.sku} onChange={(event) => updateVariant(variant.key, { sku: event.target.value, skuGenerated: false })} /></label>
+              <label>الباركود<input maxLength={64} dir="ltr" inputMode="numeric" spellCheck={false} value={variant.barcode ?? ""} onChange={(event) => updateVariant(variant.key, { barcode: event.target.value || null })} /></label>
+              <label>تنبيه عند كمية<input type="number" min={0} max={maxQuantity} step={1} value={variant.reorderLevel} onChange={(event) => updateVariant(variant.key, { reorderLevel: Number(event.target.value) })} /></label>
+              <ImagePicker imageType={variant.imageType ?? inheritedImage.imageType} imageData={variant.imageType ? variant.imageData : inheritedImage.imageData}
+                showClearButton={variant.imageType !== null} clearLabel="استخدام صورة المنتج" processing={processingImage} onProcessing={setProcessingImage}
+                onChange={(imageType, imageData) => updateVariant(variant.key, { imageType, imageData })} onError={setError}
+                title="صورة خاصة (اختياري · الفارغ يستخدم صورة المنتج)" />
+            </div></details>
           </div>
-          {creating && variants.length > 1 && <button className="button quiet remove-variant" type="button" disabled={pending} aria-label={`حذف المتغير ${index + 1}`} onClick={() => setVariants((rows) => rows.filter(({ key }) => key !== variant.key))}><Trash2 size={16} aria-hidden="true" /> حذف المتغير</button>}
+          {creating && variants.length > 1 && <button className="button quiet remove-variant" type="button" disabled={pending} aria-label={`حذف الصنف ${index + 1}`} onClick={() => setVariants((rows) => rows.filter(({ key }) => key !== variant.key))}><Trash2 size={16} aria-hidden="true" /> حذف الصنف</button>}
         </fieldset>)}
       </section>
       {error && <p className="message error" role="alert">{error}</p>}
-      <div className="editor-actions"><button className="button primary" type="submit" disabled={pending || processingImage}>{pending ? "جاري الحفظ…" : creating ? "حفظ المنتج" : "حفظ المتغير"}</button>
-        <button className="button secondary" type="button" disabled={pending} onClick={onClose}>إلغاء</button></div>
+      <div className="editor-actions"><button className="button primary" type="submit" disabled={pending || processingImage}>{pending ? "جاري الحفظ…" : creating ? "حفظ المنتج" : "حفظ الصنف"}</button>
+        <button className="button secondary" type="button" disabled={pending} onClick={onClose}>{backLabel ?? "إلغاء"}</button></div>
     </form>
   </dialog>;
 }
 
-export function ProductPhotoEditor({ token, product, onSaved, onClose }: {
+export function ProductPhotoEditor({ token, product, onSaved, onClose, backLabel }: {
   token: string;
   product: ProductDetail;
   onSaved: (product: ProductDetail) => void;
   onClose: () => void;
+  backLabel?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [image, setImage] = useState<ImageValue>({ imageType: product.imageType, imageData: product.imageData });
@@ -162,10 +169,10 @@ export function ProductPhotoEditor({ token, product, onSaved, onClose }: {
     catch (failure) { setError(catalogError(failure)); setPending(false); }
   }
   return <dialog ref={dialog} className="editor" aria-labelledby="product-photo-title" onCancel={(event) => { event.preventDefault(); if (!pending) onClose(); }}>
-    <div className="editor-header"><h2 id="product-photo-title">صورة المنتج الرئيسية</h2><button className="button icon-button" type="button" disabled={pending} aria-label="إغلاق" onClick={onClose}><X size={20} aria-hidden="true" /></button></div>
+    <div className="editor-header"><h2 id="product-photo-title">صورة المنتج الرئيسية</h2><button className="button secondary" type="button" disabled={pending} aria-label={backLabel ?? "إغلاق"} onClick={onClose}>{backLabel ?? <X size={20} aria-hidden="true" />}</button></div>
     <form onSubmit={save} aria-labelledby="product-photo-title"><div className="editor-fields"><ImagePicker imageType={image.imageType} imageData={image.imageData} processing={processing} onProcessing={setProcessing}
       onChange={(imageType, imageData) => setImage({ imageType, imageData })} onError={setError} title="الصورة الرئيسية (اختياري)" /></div>
       {error && <p className="message error" role="alert">{error}</p>}<div className="editor-actions"><button className="button primary" type="submit" disabled={pending || processing}>{pending ? "جاري الحفظ…" : "حفظ الصورة"}</button>
-      <button className="button secondary" type="button" onClick={onClose} disabled={pending}>إلغاء</button></div></form>
+      <button className="button secondary" type="button" onClick={onClose} disabled={pending}>{backLabel ?? "إلغاء"}</button></div></form>
   </dialog>;
 }

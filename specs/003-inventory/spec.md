@@ -47,7 +47,7 @@ The first walkthrough covers one shop, whole units, product and variant entry, o
   - **Target low-end PC baseline (Pending)**: Exact target low-end Windows PC hardware specification and measurable performance qualification thresholds remain to be confirmed with the user.
   - **QR / 2D barcode scanning exploration (Pending / Idea Only — No Implementation or Commitment)**:
     - *Exploratory starting point*: First evaluate a standard **USB 2D scanner acting as keyboard input (HID wedge)** feeding the existing catalog/checkout lookup path before considering any camera or custom hardware integration.
-    - *Safety and intent constraints (for future scoping)*: Any future QR handling must safely process arbitrary QR text payloads (bounded length, control-character/encoding sanitization, no execution of URLs/paths/commands, and clean non-destructive handling when unmatched) and preserve operator scanning intent (reliable focus/delimiter handling so rapid scan input targets lookup rather than corrupting quantities or unrelated fields).
+    - *Safety and intent constraints (for future scoping)*: Any future QR handling must safely process arbitrary QR text payloads (bounded length, control-character/encoding sanitization, no execution of URLs/paths/commands, and clean non-destructive handling when unmatched) and preserve operator scanning intent (reliable focus/delimiter handling so successive scans target lookup rather than corrupting quantities or unrelated fields).
     - *Unresolved questions*: Supported QR payload formats (plain SKU/barcode vs structured/GS1/URL/JSON text), target scanner hardware model and suffix/Enter configuration, and exact operator flows (catalog lookup, variant barcode entry, and/or checkout scan) remain open for clarification; no QR implementation or delivery commitment is made here.
 
 ### Clarification — opening quantity
@@ -79,3 +79,7 @@ The first walkthrough covers one shop, whole units, product and variant entry, o
 5. Automatically generated, editable variant SKU; packaging barcode remains optional.
 
 These approved requirements replace the earlier flat variant-card and required manual SKU assumptions for the next catalog iteration. Existing implementation evidence describes the prior baseline. The implementation plan and tasks must be revised against these decisions before implementation.
+
+### Clarification — contextual code scanning and usability
+
+- User chose screen-dependent scanning. Inventory opens the matching product and identifies its shade/size for inspection or stock intake. Sales adds the matched sellable shade/size to the cart. Inventory uses “الدرجات والأحجام” in user-facing labels. The usability and scanner plan was approved on 2026-12-01. Enter is the default scan terminator and Tab is available as an alternate. In the dedicated search input, either configured terminator resolves the trimmed code regardless of typing speed or code length; repeated keydown and composition events are ignored. A missing code remains in the search input with an explicit no-match message. Hardware-specific compatibility remains unverified.
