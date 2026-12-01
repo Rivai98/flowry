@@ -1,10 +1,10 @@
 <!--
 Sync Impact Report
-- Version change: 1.1.0 -> 1.2.0 (MINOR: added structured engineering, backup safety, and low-end PC performance principles; expanded Windows offline reliability and architecture-specific release gate rules)
+- Version change: 1.2.0 -> 1.3.0 (MINOR: require Windows x64 and x86 release artifacts and independent acceptance)
 - Modified principles:
   - II. Keep the shop operational offline -> reinforced Windows offline reliability and runtime prerequisites
   - III. Keep stock and money auditable -> reinforced atomic SQLite transaction integrity
-  - V. Validate complete workflows -> added reproducible architecture-specific Windows release gates (x64 required; x86/32-bit pending clarification)
+  - V. Validate complete workflows -> added reproducible architecture-specific Windows release gates (x64 and x86 required)
   - VI. Distribute updates as local files -> preserved local installer identity, data, and compatible licensing guarantees
 - Added sections:
   - VII. Maintain structured, maintainable engineering
@@ -18,7 +18,6 @@ Sync Impact Report
   - specs/003-inventory/spec.md (updated with Clarifications session 2026-12-01)
 - Follow-up TODOs:
   - TODO(LOW_END_PC_PROFILE): Confirm target low-end Windows PC hardware specification and measurable performance budgets.
-  - TODO(WINDOWS_32BIT_TARGET): Clarify ambiguous 32-bit/x86 wording ("60x" vs "32x" / both); do not claim 32-bit ships or is supported without dedicated validation.
 -->
 
 # Flowery Constitution
@@ -43,7 +42,7 @@ Flowery verifies signed, product-specific licenses locally. The separate issuer 
 
 Deliver and verify end-to-end slices through normal application entry points. Prioritize checkout integrity, role enforcement, database migrations and offline activation. Material feature work uses Spec Kit specifications, plans and tasks; small fixes may be tracked directly with a concise acceptance check.
 
-Every release MUST pass reproducible, architecture-specific Windows release gates (automated backend/frontend checks, interactive end-to-end verification, and upgrade/install verification), while preserving prior Windows verification evidence and existing feature numbering. Windows x64 (`x86_64`) is confirmed as always required for release. Any x86 / 32-bit Windows target remains pending explicit user clarification (prior wording mentioning `60x` or `32x` and both is unresolved); Flowery MUST NOT claim 32-bit/x86 builds ship or are technically supported without explicit confirmation and dedicated architecture-specific validation.
+Every release MUST pass reproducible, architecture-specific Windows release gates (automated backend/frontend checks, interactive end-to-end verification, and upgrade/install verification), while preserving prior Windows verification evidence and existing feature numbering. Each Windows release MUST produce two separately labeled, version-matched local setup files: x64 (64-bit) and x86 (32-bit). Verify clean install, offline activation, core workflows, and in-place updates on a compatible Windows environment for each architecture before distributing the release.
 
 ## VI. Distribute updates as local files
 
@@ -65,4 +64,4 @@ Catalog lookups, paginated movement histories, image payloads and local UI rende
 
 Record scope, architecture or principle changes in the affected specification and plan, and amend this constitution with a semantic version bump and `YYYY-MM-DD` date. Versioning follows semantic rules: MAJOR for backward-incompatible removals or redefinitions of core principles, MINOR for new principles or materially expanded mandatory guidance, and PATCH for non-semantic clarifications or wording fixes. Specifications, implementation plans (`Constitution Check`) and release checklists MUST verify compliance with these principles, preserve existing proposal statuses, feature numbering and prior verification evidence, and keep unresolved choices explicitly marked pending rather than assumed shipped or supported.
 
-**Version** 1.2.0 | **Ratified** 2026-11-30 | **Last amended** 2026-12-01
+**Version** 1.3.0 | **Ratified** 2026-11-30 | **Last amended** 2026-12-01
