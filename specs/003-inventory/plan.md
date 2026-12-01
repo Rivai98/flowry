@@ -2,9 +2,22 @@
 
 Use the desktop app’s offline Rust and SQLite persistence with an Arabic right-to-left catalog view. See the [shop architecture](../001-cosmetics-shop/plan.md).
 
-## Proposed first walkthrough
+## Proposed execution after plan approval
 
-Review the owner walkthrough and acceptance criteria in the [specification](spec.md). The proposed sequence is add product and variant, choose a built-in image or local photo or skip the image, save, find the variant and record its initial receipt. Use the existing catalog editor, search and stock receipt workflow. Review any requested differences before scoping new code.
+Status: awaiting user review. The five approved clarifications define this iteration.
+
+1. **Data and compatibility.** Add a versioned migration for the optional product main photo and persistent SKU allocation. Keep current product/variant IDs, stock, receipts and variant photos. Do not merge existing products by matching names. An existing product remains its own card, with its current variants attached.
+2. **Atomic product creation.** Add an owner-only typed command that saves one product and one or more variants together. Each variant has label, price, optional barcode, optional photo override and optional opening quantity (empty means zero). Generate editable SKU suggestions; reserve final codes under the save transaction with a unique constraint. If an automatic suggestion collides, allocate the next code; if a manually entered code collides, explain the error. A request identifier makes retries return the saved result once. Commit all opening receipt movements with the product and variants, or roll back everything.
+3. **Product cards and details.** Show one card per product with its main photo, name and variant count. Open a details dialog with the shades/sizes, each showing its price and stock and existing owner actions. A simple product gets one default variant. Search name, SKU and barcode; a variant match opens its parent and highlights that variant. Keep archived variant handling explicit and preserve cashier read-only access.
+4. **Product and variant editor.** Use one product form with a repeatable variants section. The main product photo supports bundled/local/no-photo choices. Each variant initially uses the product photo and may select its own override. Removing an override returns to the product photo. Opening quantity is available for new variants only; later deliveries use Receive stock. Adding a variant to an existing product uses the same validation and transactional rules.
+5. **Lightweight reads and recovery.** Load bounded product-card summaries first and variant details on demand. Avoid loading every custom variant photo into the grid or checkout. Keep existing image limits and store photos with shop data. Support prior-schema backup migration in an isolated snapshot and verify restore preserves product-photo fallback and opening-stock history.
+6. **Validation and Windows acceptance.** Test migration, generated/manual SKU uniqueness and concurrent allocation, retry safety, partial-failure rollback, owner permissions, grouped search and photo fallback. On Windows create a product with two variants and opening quantities, exercise both photo sources, search a variant, receive a later delivery and restart. Verify old receipts, checkout and backup compatibility. Before distribution, build and verify both x64 and x86 local installers under the constitution.
+
+The low-end target hardware and performance thresholds remain pending clarification. QR scanner integration remains an exploration item.
+
+## Acceptance example
+
+Create “Lipstick X” with a built-in product photo and two variants: Red at EGP 100 with opening quantity 3 and no photo override, and Pink at EGP 120 with quantity 2 and a local image. Accept generated SKUs for one and edit the other. Saving creates one product card and two opening receipt movements. Opening the card shows both variants with their respective photos and balances. Searching the Pink SKU identifies Pink under that card. Receiving 4 more Pink units changes its balance to 6 and appends one receipt movement. Restart and restore retain these records.
 
 ## Existing implementation
 

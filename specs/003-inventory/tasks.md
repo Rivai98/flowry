@@ -6,6 +6,22 @@
 - [x] Review product and variant entry, built-in/custom/no-photo choices, save and search, and the initial stock receipt with the product owner.
 - [x] Record the approved scope and any changes requested before planning implementation.
 
+## Next catalog iteration — pending plan approval
+
+- [ ] C01 Obtain approval for the grouped product and variant implementation plan.
+- [ ] C02 Add compatible product-photo and SKU-allocation migration; retain existing product and variant identities.
+- [ ] C03 Implement owner product/variant commands with generated editable SKUs, idempotent saves and atomic opening stock movements.
+- [ ] C04 Implement bounded product summaries, on-demand variant details and parent/variant search results.
+- [ ] C05 Replace variant cards with product cards and a variants details view, preserving owner actions and cashier access.
+- [ ] C06 Implement product and repeatable-variant editor with optional opening quantities and product-photo inheritance/override.
+- [ ] C07 Verify old data and backup restore compatibility, including product photos, variant images and opening stock history.
+- [ ] C08 Run focused regression checks for uniqueness/concurrent saves, retries, rollback, permissions, search and photo inheritance.
+- [ ] C09 Run the acceptance example on isolated Windows with built-in and local photos, later receipt and restart.
+- [ ] C10 Build and verify x64 and x86 local installers before release; record any unavailable test environment explicitly.
+- [ ] C11 Record observed results and present the catalog iteration for user review.
+
+All C tasks await C01. Existing checked tasks below describe the prior baseline.
+
 ## Existing implementation and verification
 
 - [x] Model products, variants and movement history in SQLite.
