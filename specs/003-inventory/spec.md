@@ -49,3 +49,33 @@ The first walkthrough covers one shop, whole units, product and variant entry, o
     - *Exploratory starting point*: First evaluate a standard **USB 2D scanner acting as keyboard input (HID wedge)** feeding the existing catalog/checkout lookup path before considering any camera or custom hardware integration.
     - *Safety and intent constraints (for future scoping)*: Any future QR handling must safely process arbitrary QR text payloads (bounded length, control-character/encoding sanitization, no execution of URLs/paths/commands, and clean non-destructive handling when unmatched) and preserve operator scanning intent (reliable focus/delimiter handling so rapid scan input targets lookup rather than corrupting quantities or unrelated fields).
     - *Unresolved questions*: Supported QR payload formats (plain SKU/barcode vs structured/GS1/URL/JSON text), target scanner hardware model and suffix/Enter configuration, and exact operator flows (catalog lookup, variant barcode entry, and/or checkout scan) remain open for clarification; no QR implementation or delivery commitment is made here.
+
+### Clarification — opening quantity
+
+- The owner may enter an optional opening quantity in the same Add item dialog as the product details and photo. Empty means zero. A positive quantity creates one attributable opening stock receipt in the same transaction as product creation. Failure rolls back both product creation and stock movement. Later deliveries use Receive stock.
+
+### Clarification — products and variants
+
+- A product groups its shades and sizes. Each sellable variant has its own SKU, optional barcode, selling price, stock quantity, and optional image. Product creation supports defining these variants under the same product rather than requiring unrelated product entries.
+
+### Clarification — inventory cards
+
+- Show one card per product in the inventory grid. Opening the card reveals its sellable shades and sizes, each with its own stock and actions. Search by a variant SKU or barcode leads to its parent product and identifies the matching variant.
+
+### Clarification — product and variant photos
+
+- Each product has an optional main photo selected from bundled cosmetics images or imported locally. A variant may override it with its own optional photo. Variants without an override use the product photo. If neither has a photo, show the neutral placeholder. The inventory product card uses the main product photo.
+
+### Clarification — variant SKU generation
+
+- Flowery generates a unique SKU for each sellable variant by default. The owner may edit it before saving. The optional packaging barcode is a separate field. Backend uniqueness checks remain authoritative, including concurrent saves and retries.
+
+## Approved catalog decisions — clarification round
+
+1. Optional opening quantity in the Add product flow, recorded atomically with creation.
+2. One product groups its sellable shades and sizes.
+3. One inventory card per product; opening it reveals the variants and their actions.
+4. Optional product main photo, with optional variant overrides and product-photo fallback.
+5. Automatically generated, editable variant SKU; packaging barcode remains optional.
+
+These approved requirements replace the earlier flat variant-card and required manual SKU assumptions for the next catalog iteration. Existing implementation evidence describes the prior baseline. The implementation plan and tasks must be revised against these decisions before implementation.
