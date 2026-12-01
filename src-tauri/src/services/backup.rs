@@ -272,6 +272,62 @@ mod tests {
     }
 
     #[test]
+    fn restore_preserves_grouped_product_photos_and_opening_stock_history() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut live = crate::db::open(&directory.path().join("live.sqlite3")).unwrap();
+        live.execute_batch(
+            "INSERT INTO products (id, name, image_type, image_data)
+             VALUES (1, 'Lipstick X', 'builtin', 'lipstick');
+             INSERT INTO product_variants (id, product_id, label, sku, price_minor, stock_quantity, image_type, image_data)
+             VALUES (1, 1, 'Red', 'LP-RED', 10000, 3, 'custom', 'dGVzdC13ZWJw');
+             INSERT INTO stock_movements (id, variant_id, kind, quantity_delta, note)
+             VALUES (1, 1, 'receipt', 3, 'Opening stock');",
+        )
+        .unwrap();
+
+        let exported = directory.path().join("grouped-catalog.sqlite3");
+        export_snapshot(&live, &exported, directory.path()).unwrap();
+        live.execute_batch(
+            "UPDATE products SET image_data = 'serum' WHERE id = 1;
+             UPDATE product_variants SET stock_quantity = 0, image_data = NULL WHERE id = 1;
+             DELETE FROM stock_movements WHERE id = 1;",
+        )
+        .unwrap();
+
+        let candidate = open_candidate(&exported, directory.path(), &live).unwrap();
+        replace_with_recovery(&mut live, &candidate, directory.path()).unwrap();
+
+        let (product_image_type, product_image_data, variant_image_type, variant_image_data, stock): (
+            String,
+            String,
+            String,
+            String,
+            i64,
+        ) = live
+            .query_row(
+                "SELECT p.image_type, p.image_data, v.image_type, v.image_data, v.stock_quantity
+                 FROM products p JOIN product_variants v ON v.product_id = p.id WHERE p.id = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+            )
+            .unwrap();
+        assert_eq!(product_image_type, "builtin");
+        assert_eq!(product_image_data, "lipstick");
+        assert_eq!(variant_image_type, "custom");
+        assert_eq!(variant_image_data, "dGVzdC13ZWJw");
+        assert_eq!(stock, 3);
+
+        let (kind, quantity, note): (String, i64, String) = live
+            .query_row(
+                "SELECT kind, quantity_delta, note FROM stock_movements WHERE variant_id = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!((kind.as_str(), quantity, note.as_str()), ("receipt", 3, "Opening stock"));
+    }
+
+    #[test]
     fn invalid_backup_leaves_current_catalog_untouched() {
         let directory = tempfile::tempdir().unwrap();
         let live = crate::db::open(&directory.path().join("live.sqlite3")).unwrap();
