@@ -14,6 +14,12 @@ export const BUILTIN_COSMETICS = [
   { id: "serum", label: "سيروم" },
 ] as const;
 
+function resolveBuiltinCosmetic(imageData: string) {
+  const normalized = imageData.replace("-", "_");
+  const label = BUILTIN_COSMETICS.find((c) => c.id === normalized)?.label ?? "صورة الصنف";
+  return { normalized, label };
+}
+
 export function VariantThumbnail({
   imageType,
   imageData,
@@ -25,8 +31,7 @@ export function VariantThumbnail({
 }) {
   const sizeClass = size === "large" ? "variant-thumbnail-large" : "";
   if (imageType === "builtin" && imageData) {
-    const normalized = imageData.replace("-", "_");
-    const label = BUILTIN_COSMETICS.find((c) => c.id === normalized)?.label ?? "صورة الصنف";
+    const { normalized, label } = resolveBuiltinCosmetic(imageData);
     return (
       <span
         className={`variant-thumbnail variant-thumbnail-sprite ${sizeClass}`}
@@ -51,6 +56,35 @@ export function VariantThumbnail({
       title="صورة غير محددة"
     >
       <Sparkles size={size === "large" ? 22 : 16} />
+    </span>
+  );
+}
+
+function CatalogCardMedia({
+  imageType,
+  imageData,
+}: {
+  imageType?: "builtin" | "custom" | null;
+  imageData?: string | null;
+}) {
+  if (imageType === "builtin" && imageData) {
+    const { normalized, label } = resolveBuiltinCosmetic(imageData);
+    return (
+      <span
+        className="catalog-card-sprite variant-thumbnail-sprite"
+        data-icon={normalized}
+        role="img"
+        aria-label={label}
+        title={label}
+      />
+    );
+  }
+  if (imageType === "custom" && imageData) {
+    return <img src={imageData} alt="" className="catalog-card-image" loading="lazy" />;
+  }
+  return (
+    <span className="catalog-card-fallback" aria-hidden="true">
+      <Sparkles size={32} strokeWidth={1.6} />
     </span>
   );
 }
@@ -222,67 +256,81 @@ export function CatalogPage({ token, isOwner }: { token: string; isOwner: boolea
           </div>
         </div>
         {shown.length > 0 ? (
-          <div className="table-region" role="region" aria-label="جدول الأصناف" tabIndex={0}>
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col" className="thumbnail-col">الصورة</th>
-                  <th scope="col">اسم الصنف</th>
-                  <th scope="col">كود الصنف</th>
-                  <th scope="col">سعر البيع</th>
-                  <th scope="col">المتاح</th>
-                  {isOwner && <th scope="col">الإجراء</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((item) => (
-                  <tr key={item.id}>
-                    <td className="thumbnail-cell">
-                      <VariantThumbnail imageType={item.imageType} imageData={item.imageData} />
-                    </td>
-                    <th scope="row">
-                      {item.name}
-                      {(item.brand || item.label) && (
-                        <small>{[item.brand, item.label].filter(Boolean).join(" · ")}</small>
-                      )}
-                      {item.archived && <small>مؤرشف</small>}
-                    </th>
-                    <td><bdi>{item.sku}</bdi>{item.barcode && <small><bdi>{item.barcode}</bdi></small>}</td>
-                    <td>{formatMoney(item.priceMinor)}</td>
-                    <td>
-                      <span className={item.stockQuantity <= item.reorderLevel ? "stock stock-low" : "stock"}>
-                        {formatQuantity(item.stockQuantity)}
-                        {item.stockQuantity <= item.reorderLevel && " · يحتاج توريد"}
-                      </span>
-                    </td>
-                    {isOwner && <td>
-                      <details name="stock-actions">
-                        <summary className="button quiet stock-summary" aria-label={`إجراءات ${item.name}`}>
-                          إجراءات <ChevronDown size={16} aria-hidden="true" />
-                        </summary>
-                        <div className="stock-actions">
-                          {!item.archived && <button className="button secondary" type="button" disabled={!canEdit} onClick={() => {
-                          setNotice("");
-                          setEditor({ type: "receipt", item });
-                          }}>توريد</button>}
-                          {!item.archived && <button className="button secondary" type="button" disabled={!canEdit} onClick={() => {
-                          setNotice("");
-                          setEditor({ type: "adjustment", item });
-                          }}>تسوية</button>}
-                          <button className="button secondary" type="button" disabled={!canEdit} onClick={() => {
-                          setNotice("");
-                          setEditor({ type: "edit", item });
-                          }}>تعديل</button>
-                          <button className="button secondary" type="button" disabled={!canEdit}
-                            onClick={() => setHistory(item)}>سجل المخزون</button>
+          <ul className="catalog-grid" aria-label="قائمة الأصناف">
+            {shown.map((item) => {
+              const isLowStock = item.stockQuantity <= item.reorderLevel;
+              const subtitle = [item.brand, item.label].filter(Boolean).join(" · ");
+              const hasPhoto = Boolean((item.imageType === "builtin" || item.imageType === "custom") && item.imageData);
+              return (
+                <li key={item.id}>
+                  <article className={`catalog-card${item.archived ? " is-archived" : ""}${isLowStock && !item.archived ? " is-low-stock" : ""}`}>
+                    <div className={`catalog-card-media${hasPhoto ? "" : " is-fallback"}`}>
+                      <CatalogCardMedia imageType={item.imageType} imageData={item.imageData} />
+                    </div>
+                    <div className="catalog-card-body">
+                      <div className="catalog-card-head">
+                        <div className="catalog-card-titles">
+                          <h2 className="catalog-card-title">{item.name}</h2>
+                          {subtitle && <p className="catalog-card-subtitle">{subtitle}</p>}
                         </div>
-                      </details>
-                    </td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        {item.archived && <span className="catalog-badge catalog-badge-archived">مؤرشف</span>}
+                      </div>
+                      <dl className="catalog-card-codes">
+                        <div className="catalog-code-item">
+                          <dt>كود الصنف</dt>
+                          <dd><bdi>{item.sku}</bdi></dd>
+                        </div>
+                        {item.barcode && (
+                          <div className="catalog-code-item">
+                            <dt>الباركود</dt>
+                            <dd><bdi>{item.barcode}</bdi></dd>
+                          </div>
+                        )}
+                      </dl>
+                      <div className="catalog-card-metrics">
+                        <div className="catalog-card-price">
+                          <span className="catalog-metric-label">سعر البيع</span>
+                          <strong>{formatMoney(item.priceMinor)}</strong>
+                        </div>
+                        <div className="catalog-card-stock">
+                          <span className="catalog-metric-label">المتاح</span>
+                          <span className={isLowStock ? "stock stock-low" : "stock"}>
+                            {formatQuantity(item.stockQuantity)}
+                            {isLowStock && " · يحتاج توريد"}
+                          </span>
+                        </div>
+                      </div>
+                      {isOwner && (
+                        <div className="catalog-card-footer">
+                          <details name="stock-actions">
+                            <summary className="button quiet stock-summary" aria-label={`إجراءات ${item.name}`}>
+                              إجراءات <ChevronDown size={16} aria-hidden="true" />
+                            </summary>
+                            <div className="stock-actions">
+                              {!item.archived && <button className="button secondary" type="button" disabled={!canEdit} onClick={() => {
+                                setNotice("");
+                                setEditor({ type: "receipt", item });
+                              }}>توريد</button>}
+                              {!item.archived && <button className="button secondary" type="button" disabled={!canEdit} onClick={() => {
+                                setNotice("");
+                                setEditor({ type: "adjustment", item });
+                              }}>تسوية</button>}
+                              <button className="button secondary" type="button" disabled={!canEdit} onClick={() => {
+                                setNotice("");
+                                setEditor({ type: "edit", item });
+                              }}>تعديل</button>
+                              <button className="button secondary" type="button" disabled={!canEdit}
+                                onClick={() => setHistory(item)}>سجل المخزون</button>
+                            </div>
+                          </details>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                </li>
+              );
+            })}
+          </ul>
         ) : (
           <div className="empty-state" role="status">
             <PackageOpen size={28} aria-hidden="true" />
