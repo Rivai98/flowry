@@ -2,11 +2,11 @@
 
 **Feature** `003-inventory`
 **Date** 2026-12-01
-**Status** Draft for review
+**Status** Approved (catalog-only walkthrough verified)
 
-## First business feature proposal
+## First business feature
 
-Start with the owner’s path from opening Inventory to looking up a product with its first stock on hand. This proposal describes the walkthrough and acceptance criteria for review before further implementation. Existing inventory capabilities and their verification are recorded in the [implementation plan](plan.md).
+Start with the owner’s path from opening Inventory to looking up a product with its first stock on hand. The walkthrough below defines the approved catalog scope. Existing inventory capabilities and their verification are recorded in the [implementation plan](plan.md).
 
 1. In Inventory, the owner selects Add item and enters the product name, brand, variant label, SKU and selling price. The barcode is optional. The owner can set a low-stock threshold.
 2. The owner can choose a built-in cosmetic image, select a local product photo, or leave the image empty. Show a thumbnail preview for either image source and a neutral placeholder when the owner skips the image.
