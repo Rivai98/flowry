@@ -31,3 +31,22 @@ Start with the owner’s path from opening Inventory to looking up a product wit
 ## Scope
 
 The first walkthrough covers one shop, whole units, product and variant entry, optional imagery, search and initial stock receipt. The remaining scenarios describe existing inventory capabilities. Batch, expiry and supplier purchasing are deferred. Physical count corrections are entered as stock adjustments.
+
+## Clarifications
+
+### Session 2026-12-01
+
+- **Confirmed engineering and release principles** (aligned with `.specify/memory/constitution.md` v1.2.0):
+  - **Structured, maintainable engineering**: Keep Rust as the authority for persistence, role enforcement, SKU/barcode uniqueness, and bounded image/input validation behind typed Tauri commands, with React handling presentation only.
+  - **Windows and offline reliability**: Keep all `003-inventory` catalog, image, and stock workflows 100% offline on Windows with isolated application identity/data directory and versioned migrations.
+  - **Transaction integrity**: Keep stock receipts, adjustments, sales, and voids atomic with `stock_movements` in SQLite so failed writes never leave partial balance changes.
+  - **Safe recoverable backups and local updates**: Keep SQLite backup export non-destructive, validate and migrate prior-schema candidate backups (e.g., v4 to v5) in temporary snapshots with integrity/foreign-key checks and pre-restore recovery copies before replacing live data, and preserve shop data and compatible licenses across local offline Windows updates.
+  - **Performance qualification on low-end PCs**: Keep catalog queries, paged movement histories, and `<= 256px` / `<= 64KB` WebP thumbnails compact, and require qualification against the target low-end Windows PC profile once confirmed.
+  - **Reproducible architecture-specific Windows release gates**: Release requires reproducible architecture-specific Windows verification gates. **Windows x64 (`x86_64`) is confirmed as always required for release.** Existing `003-inventory` approval status, feature numbering (`001`–`005`), and prior Windows verification evidence recorded in [plan.md](plan.md) and [tasks.md](tasks.md) are preserved.
+- **Material open choices (Pending — Not Shipped / Not Implemented)**:
+  - **Target low-end PC baseline (Pending)**: Exact target low-end Windows PC hardware specification and measurable performance qualification thresholds remain to be confirmed with the user.
+  - **32-bit / x86 Windows architecture scope (Pending)**: User wording regarding 32-bit/x86 (`60x` or `32x` and both) is ambiguous and needs explicit clarification. Do **not** claim that x86/32-bit Windows builds ship already or promise technical support for them without explicit confirmation and dedicated architecture-specific release validation.
+  - **QR / 2D barcode scanning exploration (Pending / Idea Only — No Implementation or Commitment)**:
+    - *Exploratory starting point*: First evaluate a standard **USB 2D scanner acting as keyboard input (HID wedge)** feeding the existing catalog/checkout lookup path before considering any camera or custom hardware integration.
+    - *Safety and intent constraints (for future scoping)*: Any future QR handling must safely process arbitrary QR text payloads (bounded length, control-character/encoding sanitization, no execution of URLs/paths/commands, and clean non-destructive handling when unmatched) and preserve operator scanning intent (reliable focus/delimiter handling so rapid scan input targets lookup rather than corrupting quantities or unrelated fields).
+    - *Unresolved questions*: Supported QR payload formats (plain SKU/barcode vs structured/GS1/URL/JSON text), target scanner hardware model and suffix/Enter configuration, and exact operator flows (catalog lookup, variant barcode entry, and/or checkout scan) remain open for clarification; no QR implementation or delivery commitment is made here.
