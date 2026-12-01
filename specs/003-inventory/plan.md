@@ -4,7 +4,7 @@ Use the desktop app’s offline Rust and SQLite persistence with an Arabic right
 
 ## Proposed execution after plan approval
 
-Status: awaiting user review. The five approved clarifications define this iteration.
+Status: approved by the user on 2026-12-01. The five approved clarifications define this iteration.
 
 1. **Data and compatibility.** Add a versioned migration for the optional product main photo and persistent SKU allocation. Keep current product/variant IDs, stock, receipts and variant photos. Do not merge existing products by matching names. An existing product remains its own card, with its current variants attached.
 2. **Atomic product creation.** Add an owner-only typed command that saves one product and one or more variants together. Each variant has label, price, optional barcode, optional photo override and optional opening quantity (empty means zero). Generate editable SKU suggestions; reserve final codes under the save transaction with a unique constraint. If an automatic suggestion collides, allocate the next code; if a manually entered code collides, explain the error. A request identifier makes retries return the saved result once. Commit all opening receipt movements with the product and variants, or roll back everything.

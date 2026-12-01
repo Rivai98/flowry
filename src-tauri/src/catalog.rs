@@ -101,6 +101,14 @@ pub struct AddProductVariant {
     variant: CreateProductVariant,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductImageChange {
+    product_id: i64,
+    image_type: Option<String>,
+    image_data: Option<String>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProductSummary {
@@ -108,6 +116,7 @@ pub struct ProductSummary {
     name: String,
     brand: String,
     variant_count: i64,
+    active_variant_count: i64,
     image_type: Option<String>,
     image_data: Option<String>,
     matched_variant_id: Option<i64>,
@@ -265,6 +274,7 @@ pub fn catalog_products(
     search: Option<String>,
     offset: Option<u32>,
     limit: Option<u8>,
+    include_archived: Option<bool>,
 ) -> Result<Vec<ProductSummary>, CatalogError> {
     ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
     let connection = database
@@ -278,6 +288,7 @@ pub fn catalog_products(
         search.as_deref().unwrap_or(""),
         offset.unwrap_or(0),
         limit.unwrap_or(50),
+        include_archived.unwrap_or(false),
     )
 }
 
@@ -297,6 +308,22 @@ pub fn catalog_product_detail(
         .operator(&token)
         .map_err(|_| CatalogError::Unauthorized)?;
     product_detail(&connection, product_id)
+}
+
+#[tauri::command]
+pub fn catalog_product_update_image(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+    database: State<'_, Database>,
+    token: String,
+    change: ProductImageChange,
+) -> Result<ProductDetail, CatalogError> {
+    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    let mut connection = database
+        .lock()
+        .map_err(|_| CatalogError::StorageUnavailable)?;
+    authorize_owner(&sessions, &token)?;
+    update_product_image(&mut connection, change)
 }
 
 #[tauri::command]
@@ -412,6 +439,28 @@ fn update(connection: &mut Connection, change: CatalogChange) -> Result<CatalogI
     Ok(item)
 }
 
+fn update_product_image(
+    connection: &mut Connection,
+    change: ProductImageChange,
+) -> Result<ProductDetail, CatalogError> {
+    if change.product_id <= 0 {
+        return Err(CatalogError::InvalidInput);
+    }
+    let (image_type, image_data) =
+        validate_image(change.image_type.as_deref(), change.image_data.as_deref())?;
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let changed = transaction.execute(
+        "UPDATE products SET image_type = ?2, image_data = ?3 WHERE id = ?1",
+        params![change.product_id, image_type, image_data],
+    )?;
+    if changed == 0 {
+        return Err(CatalogError::ItemUnavailable);
+    }
+    let product = product_detail(&transaction, change.product_id)?;
+    transaction.commit()?;
+    Ok(product)
+}
+
 #[tauri::command]
 pub fn stock_receive(
     app: AppHandle,
@@ -514,6 +563,7 @@ fn product_summaries(
     search: &str,
     offset: u32,
     limit: u8,
+    include_archived: bool,
 ) -> Result<Vec<ProductSummary>, CatalogError> {
     if search.chars().count() > 120 || limit == 0 || limit > 100 {
         return Err(CatalogError::InvalidInput);
@@ -521,29 +571,36 @@ fn product_summaries(
     let query = search.trim();
     let pattern = format!("%{query}%");
     let mut statement = connection.prepare(
-        "SELECT p.id, p.name, p.brand, COUNT(v.id), p.image_type, p.image_data,
+        "SELECT p.id, p.name, p.brand, COUNT(v.id), SUM(CASE WHEN v.archived = 0 THEN 1 ELSE 0 END), p.image_type, p.image_data,
          (SELECT v2.id FROM product_variants v2
-          WHERE v2.product_id = p.id AND v2.archived = 0
+          WHERE v2.product_id = p.id AND (?5 <> 0 OR v2.archived = 0)
             AND (?1 <> '' AND (v2.sku LIKE ?2 COLLATE NOCASE OR v2.barcode LIKE ?2 COLLATE NOCASE))
           ORDER BY v2.id LIMIT 1)
          FROM products p LEFT JOIN product_variants v ON v.product_id = p.id
          WHERE (?1 = '' OR p.name LIKE ?2 COLLATE NOCASE OR p.brand LIKE ?2 COLLATE NOCASE
-           OR EXISTS (SELECT 1 FROM product_variants vs WHERE vs.product_id = p.id AND vs.archived = 0
+           OR EXISTS (SELECT 1 FROM product_variants vs WHERE vs.product_id = p.id AND (?5 <> 0 OR vs.archived = 0)
              AND (vs.sku LIKE ?2 COLLATE NOCASE OR vs.barcode LIKE ?2 COLLATE NOCASE)))
          GROUP BY p.id ORDER BY p.name COLLATE NOCASE, p.id LIMIT ?3 OFFSET ?4",
     )?;
     statement
         .query_map(
-            params![query, pattern, limit as i64, offset as i64],
+            params![
+                query,
+                pattern,
+                limit as i64,
+                offset as i64,
+                include_archived
+            ],
             |row| {
                 Ok(ProductSummary {
                     id: row.get(0)?,
                     name: row.get(1)?,
                     brand: row.get(2)?,
                     variant_count: row.get(3)?,
-                    image_type: row.get(4)?,
-                    image_data: row.get(5)?,
-                    matched_variant_id: row.get(6)?,
+                    active_variant_count: row.get(4)?,
+                    image_type: row.get(5)?,
+                    image_data: row.get(6)?,
+                    matched_variant_id: row.get(7)?,
                 })
             },
         )?
@@ -1396,16 +1453,38 @@ mod tests {
         add_owner(&database);
         let saved =
             create_product(&mut database, create_request("read-1", "FLOW-000001"), 1).unwrap();
-        let matches = product_summaries(&database, "123456", 0, 20).unwrap();
+        let matches = product_summaries(&database, "123456", 0, 20, false).unwrap();
         assert_eq!(matches.len(), 1);
         assert_eq!(matches[0].id, saved.id);
         assert_eq!(matches[0].matched_variant_id, Some(saved.variants[0].id));
         assert!(matches!(
-            product_summaries(&database, "", 0, 101),
+            product_summaries(&database, "", 0, 101, false),
             Err(CatalogError::InvalidInput)
         ));
         let detail = product_detail(&database, saved.id).unwrap();
         assert_eq!(detail.variants.len(), 2);
+        update(
+            &mut database,
+            CatalogChange {
+                variant_id: saved.variants[0].id,
+                price_minor: saved.variants[0].price_minor,
+                archived: true,
+                image_type: None,
+                image_data: None,
+                update_image: Some(false),
+            },
+        )
+        .unwrap();
+        assert!(
+            product_summaries(&database, "123456", 0, 20, false)
+                .unwrap()
+                .is_empty()
+        );
+        let archived_matches = product_summaries(&database, "123456", 0, 20, true).unwrap();
+        assert_eq!(
+            archived_matches[0].matched_variant_id,
+            Some(saved.variants[0].id)
+        );
         let added = add_product_variant(
             &mut database,
             AddProductVariant {
@@ -1431,6 +1510,60 @@ mod tests {
             3
         );
         assert_eq!(added.stock_quantity, 0);
+    }
+
+    #[test]
+    fn product_image_update_preserves_product_and_variant_ids_and_rejects_remote_data() {
+        let mut database = crate::db::open(Path::new(":memory:")).unwrap();
+        add_owner(&database);
+        let created = create_product(
+            &mut database,
+            create_request("image-parent", "FLOW-000001"),
+            1,
+        )
+        .unwrap();
+        let variant_ids = created
+            .variants
+            .iter()
+            .map(|variant| variant.id)
+            .collect::<Vec<_>>();
+        let updated = update_product_image(
+            &mut database,
+            ProductImageChange {
+                product_id: created.id,
+                image_type: Some("builtin".into()),
+                image_data: Some("cream".into()),
+            },
+        )
+        .unwrap();
+        assert_eq!(updated.image_data.as_deref(), Some("cream"));
+        assert_eq!(
+            updated
+                .variants
+                .iter()
+                .map(|variant| variant.id)
+                .collect::<Vec<_>>(),
+            variant_ids
+        );
+
+        assert_eq!(
+            update_product_image(
+                &mut database,
+                ProductImageChange {
+                    product_id: created.id,
+                    image_type: Some("custom".into()),
+                    image_data: Some("https://example.com/photo.webp".into()),
+                },
+            ),
+            Err(CatalogError::InvalidInput)
+        );
+        assert_eq!(
+            product_detail(&database, created.id)
+                .unwrap()
+                .image_data
+                .as_deref(),
+            Some("cream")
+        );
     }
 
     #[test]

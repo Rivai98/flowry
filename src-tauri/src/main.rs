@@ -25,6 +25,7 @@ fn main() {
             catalog::catalog_add_variant,
             catalog::catalog_products,
             catalog::catalog_product_detail,
+            catalog::catalog_product_update_image,
             catalog::catalog_update,
             catalog::stock_receive,
             catalog::stock_adjust,

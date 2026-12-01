@@ -15,7 +15,42 @@ export type CatalogItem = {
   imageData?: string | null;
 };
 
-type CreateItem = Omit<CatalogItem, "id" | "stockQuantity" | "barcode" | "archived"> & { barcode: string };
+export type ProductSummary = {
+  id: number;
+  name: string;
+  brand: string;
+  variantCount: number;
+  activeVariantCount: number;
+  imageType: "builtin" | "custom" | null;
+  imageData: string | null;
+  matchedVariantId: number | null;
+};
+
+export type ProductDetail = Omit<ProductSummary, "variantCount" | "matchedVariantId"> & {
+  variants: CatalogItem[];
+};
+
+export type ProductVariantInput = {
+  label: string;
+  sku: string;
+  skuGenerated: boolean;
+  barcode: string | null;
+  priceMinor: number;
+  reorderLevel: number;
+  openingQuantity: number | null;
+  imageType: "builtin" | "custom" | null;
+  imageData: string | null;
+};
+
+export type ProductInput = {
+  requestId: string;
+  name: string;
+  brand: string;
+  imageType: "builtin" | "custom" | null;
+  imageData: string | null;
+  variants: ProductVariantInput[];
+};
+
 type CatalogChange = {
   variantId: number;
   priceMinor: number;
@@ -31,6 +66,12 @@ type StockReceipt = {
   note: string;
 };
 
+type AddProductVariant = {
+  requestId: string;
+  productId: number;
+  variant: ProductVariantInput;
+};
+
 export type StockMovement = {
   id: number;
   kind: "receipt" | "adjustment" | "sale" | "void";
@@ -42,12 +83,23 @@ export type StockMovement = {
 
 export const catalogApi = {
   list: (token: string, includeImages = true) => invoke<CatalogItem[]>("catalog_list", { token, includeImages }),
-  create: (token: string, item: CreateItem) => invoke<CatalogItem>("catalog_create", { token, item }),
   update: (token: string, change: CatalogChange) => invoke<CatalogItem>("catalog_update", { token, change }),
   receive: (token: string, receipt: StockReceipt) => invoke<CatalogItem>("stock_receive", { token, receipt }),
   adjust: (token: string, adjustment: StockReceipt) => invoke<CatalogItem>("stock_adjust", { token, adjustment }),
   history: (token: string, variantId: number, beforeId: number | null) =>
     invoke<StockMovement[]>("stock_history", { token, variantId, beforeId }),
+  products: (token: string, search: string, offset: number, limit = 50, includeArchived = false) =>
+    invoke<ProductSummary[]>("catalog_products", { token, search, offset, limit, includeArchived }),
+  productDetail: (token: string, productId: number) =>
+    invoke<ProductDetail>("catalog_product_detail", { token, productId }),
+  suggestSkus: (token: string, count: number) =>
+    invoke<string[]>("catalog_sku_suggest", { token, count }),
+  createProduct: (token: string, product: ProductInput) =>
+    invoke<ProductDetail>("catalog_create_product", { token, product }),
+  addProductVariant: (token: string, input: AddProductVariant) =>
+    invoke<CatalogItem>("catalog_add_variant", { token, input }),
+  updateProductImage: (token: string, change: { productId: number; imageType: ProductInput["imageType"]; imageData: string | null }) =>
+    invoke<ProductDetail>("catalog_product_update_image", { token, change }),
 };
 
 export function catalogError(error: unknown) {
@@ -56,6 +108,8 @@ export function catalogError(error: unknown) {
       return "راجع البيانات المطلوبة وحاول مرة تانية.";
     case "duplicateIdentifier":
       return "كود الصنف أو الباركود مستخدم بالفعل.";
+    case "requestConflict":
+      return "تعذر إعادة استخدام طلب حفظ تغيّرت بياناته. غيّر البيانات ثم حاول مرة تانية.";
     case "itemUnavailable":
       return "الصنف ده مش موجود في المخزون.";
     case "itemArchived":
