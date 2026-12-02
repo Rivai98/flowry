@@ -77,8 +77,8 @@ export function CatalogPage({ token, isOwner }: { token: string; isOwner: boolea
 
   const visible = showArchived ? products : products.filter((product) => product.activeVariantCount > 0);
   return <main id="inventory" className="workspace">
-    <section className="page-heading" aria-labelledby="inventory-title"><h1 id="inventory-title">المخزون</h1>
-      {isOwner && <><button className="button primary" type="button" disabled={loading || Boolean(loadError)} onClick={() => { setNotice(""); setEditor("create"); }}><Plus size={20} aria-hidden="true" /> إضافة بضاعة</button>
+    <section className="page-heading" aria-labelledby="inventory-title"><div><h1 id="inventory-title">المخزون</h1><p>المنتجات والكميات المتاحة</p></div>
+      {isOwner && <><button className="button primary" type="button" disabled={loading || Boolean(loadError)} onClick={() => { setNotice(""); setEditor("create"); }}><Plus size={20} aria-hidden="true" /> إضافة منتج</button>
         <details className="more-actions"><summary className="button secondary">المزيد</summary><label className="archive-filter"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} /> عرض المنتجات المؤرشفة</label></details></>}
     </section>
     {loadError && <div className="message error" role="alert">{loadError}<button className="button secondary" type="button" onClick={() => { setLoadError(""); setLoading(true); setReload((value) => value + 1); }}>إعادة المحاولة</button></div>}

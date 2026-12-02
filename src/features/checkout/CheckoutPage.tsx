@@ -183,9 +183,9 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
   }
 
   return (
-    <main className="workspace">
+    <main id="sales" className="workspace">
       <section className="page-heading">
-        <h1>البيع</h1>
+        <div><h1>البيع</h1><p>اختار الصنف وراجع السلة قبل التحصيل</p></div>
         <button className="button secondary" type="button" disabled={pending} onClick={() => {
           setError("");
           setReceiptsOpen(true);
