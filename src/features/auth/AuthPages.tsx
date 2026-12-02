@@ -20,12 +20,8 @@ export function SignIn({ onLogin }: { onLogin: (session: Session) => void }) {
 
   return (
     <main className="workspace narrow auth-workspace">
-      <div className="auth-brand">
-        <span className="auth-brand-mark" aria-hidden="true"><Flower2 size={29} strokeWidth={1.7} /></span>
-        <div><strong lang="en" dir="ltr">Flowery</strong><p>كل تفاصيل المحل في مكان واحد</p></div>
-      </div>
       {setup === null ? (
-        <div className="section-card">
+        <div className="section-card auth-card">
           {loadError ? <>
             <p role="alert">{loadError}</p>
             <button className="button secondary" onClick={() => {
@@ -103,7 +99,11 @@ function CredentialsForm({ title, action, creating, onSubmit, embedded, shopName
   }
 
   return (
-    <section className={embedded ? undefined : "section-card"}>
+    <section className={embedded ? undefined : "section-card auth-card"}>
+      {!embedded && <div className="auth-brand">
+        <span className="auth-brand-mark" aria-hidden="true"><Flower2 size={29} strokeWidth={1.7} /></span>
+        <div><strong lang="en" dir="ltr">Flowery</strong><p>كل تفاصيل المحل في مكان واحد</p></div>
+      </div>}
       {embedded ? <h2 id="credentials-title">{title}</h2> : <h1 id="credentials-title">{title}</h1>}
       <form className="stack-form" aria-labelledby="credentials-title" onSubmit={submit}>
         {shopNameField && <label>اسم المحل<input name="shopName" type="text" autoComplete="organization" maxLength={80} placeholder="مثال: محل الورد" /></label>}

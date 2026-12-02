@@ -810,3 +810,220 @@ tbody small { display: block; color: var(--muted); font-size: .81rem; font-weigh
   :root[data-theme="system"] .sale-cart { border-color: #655263; }
   :root[data-theme="system"] .variant-list-item.is-highlighted { border-color: #cb9dbb; box-shadow: 0 0 0 2px #cb9dbb55; }
 }
+
+/* Flowery presentation tokens ported from Kontrol's src/index.css.
+   Flowery keeps its own preference names and UI copy while sharing the actual
+   light/dark slate-and-blue palette used by the reference app. */
+:root {
+  --ink: oklch(0.18 0.03 255);
+  --page-bg: oklch(0.985 0.005 240);
+  --plum: oklch(0.55 0.22 255);
+  --muted: oklch(0.46 0.02 255);
+  --line: oklch(0.89 0.015 255);
+  --surface: oklch(1 0 0);
+  --surface-soft: oklch(0.93 0.015 255);
+  --border-strong: oklch(0.89 0.015 255);
+  --accent-soft: oklch(0.93 0.02 255);
+  --stock-low-ink: oklch(0.55 0.16 55);
+  --error-ink: oklch(0.52 0.2 25);
+  --success-ink: oklch(0.5 0.13 150);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    --ink: oklch(0.985 0 0);
+    --page-bg: oklch(0.16 0.03 255);
+    --plum: oklch(0.65 0.2 255);
+    --muted: oklch(0.78 0.015 255);
+    --line: oklch(1 0 0 / 13%);
+    --surface: oklch(0.2 0.03 255);
+    --surface-soft: oklch(0.26 0.03 255);
+    --border-strong: oklch(1 0 0 / 20%);
+    --accent-soft: oklch(0.3 0.05 255);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --ink: oklch(0.985 0 0);
+  --page-bg: oklch(0.16 0.03 255);
+  --plum: oklch(0.65 0.2 255);
+  --muted: oklch(0.78 0.015 255);
+  --line: oklch(1 0 0 / 13%);
+  --surface: oklch(0.2 0.03 255);
+  --surface-soft: oklch(0.26 0.03 255);
+  --border-strong: oklch(1 0 0 / 20%);
+  --accent-soft: oklch(0.3 0.05 255);
+  color-scheme: dark;
+}
+
+/* Kontrol's centered, sticky desktop shell and compact mobile second row. */
+.app-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 40;
+  color: var(--ink);
+  background: color-mix(in oklab, var(--page-bg) 94%, transparent);
+  border-block-end: 1px solid var(--line);
+  backdrop-filter: blur(14px);
+}
+.app-header-content { min-height: 4rem; gap: .75rem; padding-block: .5rem; }
+.brand { gap: .7rem; }
+.brand-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+  color: var(--plum);
+  background: color-mix(in oklab, var(--plum) 12%, var(--surface));
+  border: 1px solid color-mix(in oklab, var(--plum) 20%, var(--line));
+  border-radius: .9rem;
+}
+.brand-name, .identity-copy strong { color: var(--ink); }
+.shop-name { color: var(--muted); }
+.nav-item { min-height: 2.75rem; color: var(--muted); border-radius: .7rem; }
+.nav-item[aria-current="page"] { color: #fff; background: var(--plum); box-shadow: 0 1px 2px color-mix(in oklab, var(--ink) 12%, transparent); }
+.nav-item:hover:not([aria-current="page"]) { color: var(--ink); background: var(--surface-soft); }
+.nav-item:focus-visible { outline-color: var(--plum); }
+.identity-pill { border-color: var(--line); background: var(--surface); }
+.identity-avatar { color: var(--plum); background: color-mix(in oklab, var(--plum) 12%, var(--surface)); border-color: color-mix(in oklab, var(--plum) 22%, var(--line)); }
+.identity-copy small { color: var(--muted); }
+.is-cashier .identity-avatar { color: var(--muted); background: var(--surface-soft); }
+.navigation { flex: 1; justify-content: center; }
+.header-tools { margin-inline-start: auto; }
+.logout-button { color: var(--muted); border-color: var(--line); background: var(--surface); }
+.logout-button:hover:not(:disabled) { color: var(--ink); background: var(--surface-soft); }
+
+/* The reference display-settings popover contains theme and zoom controls. */
+.display-settings { position: relative; flex: none; }
+.display-settings > summary {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  list-style: none;
+  cursor: pointer;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+}
+.display-settings > summary::-webkit-details-marker { display: none; }
+.display-settings > summary:hover { color: var(--ink); background: var(--surface-soft); }
+.display-settings[open] > summary { color: var(--plum); border-color: var(--plum); }
+.display-settings-panel {
+  position: absolute;
+  z-index: 50;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + .5rem);
+  display: grid;
+  width: min(22rem, calc(100vw - 1rem));
+  gap: .65rem;
+  padding: 1rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: 0 14px 36px color-mix(in oklab, var(--ink) 18%, transparent);
+}
+.display-setting-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 2.5rem; font-size: .875rem; font-weight: 650; }
+.display-zoom-row { border-block-start: 1px solid var(--line); padding-block-start: .65rem; }
+.theme-choice select { min-height: 2.5rem; appearance: none; padding: .35rem 2rem .35rem .7rem; color: var(--ink); background: var(--surface-soft); border: 1px solid var(--line); border-radius: .65rem; font: inherit; font-size: .85rem; }
+.theme-choice option { color: var(--ink); background: var(--surface); }
+.theme-icon { inset-inline-end: .6rem; color: var(--plum); }
+.zoom-controls { gap: .2rem; padding: .2rem; background: var(--surface-soft); border: 1px solid var(--line); border-radius: .75rem; }
+.zoom-controls button { width: 2.25rem; height: 2.25rem; color: var(--ink); border-radius: .55rem; }
+.zoom-controls button:hover:not(:disabled) { background: color-mix(in oklab, var(--plum) 10%, var(--surface)); }
+.zoom-controls output { min-width: 2.8rem; color: var(--ink); font-size: .8rem; }
+
+/* Kontrol sign-in card geometry and its readable, generously sized fields. */
+.auth-workspace { margin-block-start: clamp(2rem, 8vh, 5.5rem); }
+.auth-card { padding: 1.5rem; border-radius: 1.5rem; box-shadow: 0 22px 52px color-mix(in oklab, var(--ink) 13%, transparent); }
+.auth-card h1 { font-size: 1.5rem; line-height: 1.3; letter-spacing: -.02em; }
+.auth-card .auth-brand { margin-block-end: .25rem; }
+.auth-brand-mark { width: 3rem; height: 3rem; color: var(--plum); background: color-mix(in oklab, var(--plum) 10%, var(--surface)); border-color: color-mix(in oklab, var(--plum) 22%, var(--line)); border-radius: .9rem; }
+.auth-brand strong { color: var(--ink); }
+.auth-card .stack-form { gap: 1rem; max-width: none; margin-block-start: .35rem; }
+.auth-card .stack-form label { gap: .5rem; font-size: .875rem; }
+.auth-card .stack-form input { min-height: 3.5rem; padding: .75rem 1.1rem; color: var(--ink); background: var(--page-bg); border-color: var(--border-strong); border-radius: .75rem; }
+.auth-card .primary { min-height: 3.5rem; width: 100%; color: #fff; background: var(--plum); border-radius: .75rem; box-shadow: 0 5px 14px color-mix(in oklab, var(--plum) 24%, transparent); }
+.primary:not(:disabled):hover { background: color-mix(in oklab, var(--plum) 88%, var(--ink)); }
+.catalog-search:focus-within { outline-color: var(--plum); }
+
+/* Flowery product tiles use Kontrol's rounded two-column image/content card
+   rhythm while retaining Flowery's grouped variants and click-to-details. */
+.catalog-grid { grid-template-columns: 1fr; gap: 1rem; padding: 1rem; }
+.catalog-card { border-radius: 1rem; background: var(--surface); transition: border-color .15s ease, box-shadow .15s ease; }
+.catalog-card-media { flex: none; width: 5rem; height: 5rem; aspect-ratio: 1; max-block-size: none; padding: .35rem; background: var(--surface-soft); border: 1px solid var(--line); border-radius: .9rem; }
+.catalog-card-media.is-fallback { background: var(--surface-soft); }
+.catalog-card-sprite { border-radius: .65rem; }
+.catalog-card-image { border-radius: .65rem; }
+.catalog-card-body { min-height: 0; gap: .55rem; padding: 0; }
+.catalog-card-title { font-size: 1rem; font-weight: 750; }
+.catalog-card-subtitle { color: var(--muted); font-size: .82rem; }
+.product-card-simple { margin-block: .15rem; }
+.product-card-simple strong, .product-card-footer span:last-child { color: var(--plum); }
+.product-card-footer { padding-block-start: .55rem; color: var(--muted); border-color: var(--line); }
+.product-card:hover { border-color: color-mix(in oklab, var(--plum) 48%, var(--line)); box-shadow: 0 6px 18px color-mix(in oklab, var(--ink) 12%, transparent); }
+.catalog-card-open { flex-direction: row; align-items: flex-start; gap: 1rem; padding: 1rem; text-align: start; }
+.catalog-card-open .catalog-card-body { min-height: 0; }
+.catalog-card-open:focus-visible { outline: 2px solid var(--plum); outline-offset: -4px; }
+.catalog-card-codes dd { color: var(--ink); }
+.catalog-card-metrics { border-color: var(--line); }
+.product-detail-image, .catalog-card-media { background: var(--surface-soft); }
+.variant-list-item { gap: .9rem; padding: .85rem; border-color: var(--line); border-radius: .9rem; background: var(--surface); }
+.variant-list-item.is-low-stock { border-color: color-mix(in oklab, var(--stock-low-ink) 45%, var(--line)); }
+.variant-list-item.is-archived { background: var(--surface-soft); }
+.variant-list-item.is-highlighted { border-color: var(--plum); box-shadow: 0 0 0 2px color-mix(in oklab, var(--plum) 28%, transparent); }
+.variant-list-metrics > span:first-child { color: var(--plum); }
+.catalog-badge-archived { color: var(--muted); background: var(--surface-soft); }
+.empty-state p { color: var(--ink); }
+
+@media (max-width: 42rem) {
+  .app-header-content { min-height: 3.75rem; gap: .5rem; }
+  .brand-icon { width: 2.5rem; height: 2.5rem; }
+  .navigation { order: 3; flex: none; width: 100%; justify-content: stretch; }
+  .navigation .nav-item { flex: 1; justify-content: center; }
+  .header-tools { gap: .3rem; }
+  .identity-copy { display: none; }
+  .identity-pill { padding: .25rem; }
+  .auth-card { padding: 1.25rem; }
+  .catalog-grid { grid-template-columns: 1fr; gap: .75rem; padding: .75rem; }
+  .catalog-card-open { gap: .75rem; padding: .75rem; }
+  .catalog-card-media { width: 4.5rem; height: 4.5rem; }
+  .catalog-card-open .catalog-card-body { flex: 1; }
+}
+
+@media (min-width: 42.001rem) {
+  .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 80rem) {
+  .catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+:root[data-theme="dark"] .catalog-card.is-archived,
+:root[data-theme="dark"] .variant-list-item.is-archived { background-color: var(--surface-soft); }
+:root[data-theme="dark"] .catalog-card-media,
+:root[data-theme="dark"] .product-detail-image { background-color: var(--surface-soft); }
+:root[data-theme="dark"] .catalog-badge,
+:root[data-theme="dark"] .catalog-badge-archived { color: var(--ink); background: var(--surface-soft); }
+:root[data-theme="dark"] .catalog-card-price strong,
+:root[data-theme="dark"] .product-card-footer span:last-child,
+:root[data-theme="dark"] .variant-list-metrics > span:first-child { color: var(--plum); }
+:root[data-theme="dark"] .image-field-group { background: var(--surface-soft); border-color: var(--line); }
+:root[data-theme="dark"] .variant-list-item.is-highlighted { border-color: var(--plum); box-shadow: 0 0 0 2px color-mix(in oklab, var(--plum) 32%, transparent); }
+:root[data-theme="dark"] :focus-visible { outline-color: var(--plum); }
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .catalog-card.is-archived,
+  :root[data-theme="system"] .variant-list-item.is-archived { background-color: var(--surface-soft); }
+  :root[data-theme="system"] .catalog-card-media,
+  :root[data-theme="system"] .product-detail-image { background-color: var(--surface-soft); }
+  :root[data-theme="system"] .catalog-badge,
+  :root[data-theme="system"] .catalog-badge-archived { color: var(--ink); background: var(--surface-soft); }
+  :root[data-theme="system"] .catalog-card-price strong,
+  :root[data-theme="system"] .product-card-footer span:last-child,
+  :root[data-theme="system"] .variant-list-metrics > span:first-child { color: var(--plum); }
+  :root[data-theme="system"] .image-field-group { background: var(--surface-soft); border-color: var(--line); }
+  :root[data-theme="system"] .variant-list-item.is-highlighted { border-color: var(--plum); box-shadow: 0 0 0 2px color-mix(in oklab, var(--plum) 32%, transparent); }
+  :root[data-theme="system"] :focus-visible { outline-color: var(--plum); }
+}

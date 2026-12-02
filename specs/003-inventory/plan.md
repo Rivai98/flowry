@@ -2,6 +2,19 @@
 
 Use the desktop app’s offline Rust and SQLite persistence with an Arabic right-to-left catalog view. See the [shop architecture](../001-cosmetics-shop/plan.md).
 
+## Presentation port — first implementation slice
+
+Port Kontrol’s existing presentation into Flowery as reusable source patterns for sign-in and first-run setup, the desktop shell/navigation/header and display controls, and inventory catalog cards and product details. Keep Flowery’s `Flower2` identity and shop/user copy; do not copy Kontrol’s product logo or business data.
+
+| Flowery surface | Kontrol presentation source | Ported pattern |
+| --- | --- | --- |
+| Sign-in and onboarding | `F:/kontrol/src/features/auth/SignInScreen.tsx`; setup card structure in `F:/kontrol/src/features/auth/SetupScreen.tsx` | Centered `max-w-lg` card, generous padding, rounded border, layered shadow, clear heading and large labeled controls; retain Flowery auth and setup actions. |
+| Main shell, navigation, header, identity and display controls | `F:/kontrol/src/App.tsx`; `F:/kontrol/src/components/layout/AppNav.tsx`; `F:/kontrol/src/components/layout/AppDisplaySettings.tsx`; `F:/kontrol/src/components/layout/AppZoomControls.tsx`; `F:/kontrol/src/components/layout/AppThemeToggle.tsx` | Sticky 64px header, centered max-width content, compact responsive second-row navigation, active blue pill, compact identity treatment, and a settings popover for theme and zoom. Retain Flowery page roles, shop name, current theme choices, zoom range and actions. |
+| Theme and typography | `F:/kontrol/src/index.css` | Cairo Variable and Kontrol’s light/dark slate-blue semantic color values, mapped onto Flowery’s current display preference mechanism. |
+| Inventory cards and details | `F:/kontrol/src/features/cafe/ProductCatalogPage.tsx`; `F:/kontrol/src/features/cafe/StockManagementPage.tsx`; `F:/kontrol/src/features/cafe/ProductThumb.tsx` | Rounded 16px card, 80px image/content layout on desktop (72px narrow), scannable title/price/count hierarchy, compact status detail rows, and responsive 1/2/3-column grid. Retain cosmetic images, Flowery product/variant details, stock actions and scan behavior. |
+
+Implementation mapping in Flowery: `src/features/auth/AuthPages.tsx` (auth card composition), `src/app/App.tsx` (header display-control popover), `src/styles.css` (tokens and geometry), and `src/features/catalog/CatalogPage.tsx` (existing product/variant markup styled with the catalog pattern). No auth, role, database, SKU, image-storage, inventory or scanner logic is to change in this presentation slice.
+
 ## Proposed execution after plan approval
 
 Status: approved by the user on 2026-12-01. The five approved clarifications define this iteration.

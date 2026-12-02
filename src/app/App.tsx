@@ -1,6 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { ChevronDown, Flower2, LogOut, Minus, PackageOpen, Plus, RotateCcw, Settings, ShoppingBag, Sun, Moon, Monitor } from "lucide-react";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { ChevronDown, Flower2, LogOut, Minus, PackageOpen, Plus, RotateCcw, Settings, Settings2, ShoppingBag, Sun, Moon, Monitor } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { CashierAccountSection, SignIn } from "../features/auth/AuthPages";
 import { BackupSection, DailyReportSection } from "../features/administration/AdministrationPage";
@@ -199,21 +199,50 @@ function Header({ session, shopName = "", page, onPageChange, onLogout, loggingO
 }
 
 function DisplayControls({ value, onChange }: { value: { theme: ThemeChoice; zoom: number }; onChange: (next: { theme: ThemeChoice; zoom: number }) => void }) {
+  const rootRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !root.contains(event.target)) root.open = false;
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !root.open) return;
+      root.open = false;
+      root.querySelector("summary")?.focus();
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, []);
   function updateZoom(direction: -1 | 1) {
     const foundIndex = zoomStops.indexOf(value.zoom);
     const index = foundIndex < 0 ? 2 : foundIndex;
     const nextZoom = zoomStops[Math.max(0, Math.min(zoomStops.length - 1, index + direction))] ?? 1;
     onChange({ ...value, zoom: nextZoom });
   }
-  return <div className="display-controls" aria-label="إعدادات المظهر والحجم">
-    <label className="theme-choice"><span className="visually-hidden">المظهر</span><select value={value.theme} onChange={(event) => onChange({ ...value, theme: event.target.value as ThemeChoice })} aria-label="المظهر">
-      <option value="system">النظام</option><option value="light">فاتح</option><option value="dark">داكن</option>
-    </select><span className="theme-icon" aria-hidden="true">{value.theme === "light" ? <Sun size={15} /> : value.theme === "dark" ? <Moon size={15} /> : <Monitor size={15} />}</span></label>
-    <div className="zoom-controls" role="group" aria-label="حجم الواجهة">
-      <button type="button" onClick={() => updateZoom(-1)} disabled={value.zoom === zoomStops[0]} aria-label="تصغير الواجهة" title="تصغير"><Minus size={15} aria-hidden="true" /></button>
-      <output aria-live="polite" aria-label="حجم الواجهة">{Math.round(value.zoom * 100)}%</output>
-      <button type="button" onClick={() => updateZoom(1)} disabled={value.zoom === zoomStops[zoomStops.length - 1]} aria-label="تكبير الواجهة" title="تكبير"><Plus size={15} aria-hidden="true" /></button>
-      <button type="button" onClick={() => onChange({ ...value, zoom: 1 })} disabled={value.zoom === 1} aria-label="إعادة حجم الواجهة إلى ١٠٠٪" title="إعادة الضبط"><RotateCcw size={14} aria-hidden="true" /></button>
+  return <details ref={rootRef} className="display-settings">
+    <summary aria-label="إعدادات العرض" title="إعدادات العرض"><Settings2 size={19} aria-hidden="true" /></summary>
+    <div className="display-settings-panel" aria-label="إعدادات العرض">
+      <div className="display-setting-row">
+        <label htmlFor="display-theme">المظهر</label>
+        <span className="theme-choice"><span className="theme-icon" aria-hidden="true">{value.theme === "light" ? <Sun size={15} /> : value.theme === "dark" ? <Moon size={15} /> : <Monitor size={15} />}</span>
+          <select id="display-theme" value={value.theme} onChange={(event) => onChange({ ...value, theme: event.target.value as ThemeChoice })} aria-label="المظهر">
+            <option value="system">النظام</option><option value="light">فاتح</option><option value="dark">داكن</option>
+          </select></span>
+      </div>
+      <div className="display-setting-row display-zoom-row">
+        <span>حجم الواجهة</span>
+        <div className="zoom-controls" role="group" aria-label="حجم الواجهة">
+          <button type="button" onClick={() => updateZoom(-1)} disabled={value.zoom === zoomStops[0]} aria-label="تصغير الواجهة" title="تصغير"><Minus size={15} aria-hidden="true" /></button>
+          <output aria-live="polite" aria-label="حجم الواجهة">{Math.round(value.zoom * 100)}%</output>
+          <button type="button" onClick={() => updateZoom(1)} disabled={value.zoom === zoomStops[zoomStops.length - 1]} aria-label="تكبير الواجهة" title="تكبير"><Plus size={15} aria-hidden="true" /></button>
+          <button type="button" onClick={() => onChange({ ...value, zoom: 1 })} disabled={value.zoom === 1} aria-label="إعادة حجم الواجهة إلى ١٠٠٪" title="إعادة الضبط"><RotateCcw size={14} aria-hidden="true" /></button>
+        </div>
+      </div>
     </div>
-  </div>;
+  </details>;
 }
