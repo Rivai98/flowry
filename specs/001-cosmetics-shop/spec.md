@@ -1,82 +1,118 @@
-# Feature Specification · Flowery Cosmetics Shop Core
+# Feature Specification: Flowery — App-Wide Visual & UX Redesign
 
-**Feature**: `001-cosmetics-shop`
-**Branch**: `001-flowery-core`
-**Baseline Version**: `0.1.2`
-**Status**: Proposed Active Baseline (Pending Explicit User Approval)
-**Related Specifications**: [Sales](../002-sales/spec.md) · [Inventory](../003-inventory/spec.md) · [Offline Activation](../004-activation/spec.md) · [Local Update](../005-local-update/spec.md)
+**Feature Branch**: `001-flowery-core`
+**Created**: 2026-12-02
+**Status**: Active Redesign Specification (Checkout Behavior Confirmed; Visual Redesign In Progress; P2–P4 Workflows Provisional)
+**Design Guidance**: [App Design Instructions](./design-instructions.md)
+**Input**: Rewrite Spec 1 (`specs/001-cosmetics-shop/spec.md`) as a fresh app-wide redesign specification after user approval of current cash checkout behavior and rejection of the program's overall visual look. Keep confirmed workflow and business behavior, flag unconfirmed workflows, and govern a coherent original visual redesign across setup/sign-in, checkout, inventory, settings, licensing, and dialogs for Arabic RTL Windows offline use.
 
-## 1. Purpose, Simplicity Reference, and Scope
+<!--
+  SCOPE & CONFIRMATION STATUS:
+  - CONFIRMED: Direct cash checkout workflow and business behavior (US1).
+  - REJECTED BY USER: Prior visual appearance of the entire program (fragmented multi-theme styling, weak hierarchy, inconsistent density/contrast, narrow-window layout issues).
+  - UNCONFIRMED / PROVISIONAL: Full catalog/stock management (US2), owner controls/voids/reports/backup (US3), and offline licensing/local updates (US4) remain flagged as provisional workflows pending explicit user confirmation, while still receiving the unified visual redesign across their existing screens.
+-->
 
-Flowery is a small, practical Windows desktop application for a single cosmetics shop operating completely offline with an Arabic right-to-left (`rtl`) interface (`Cairo Variable`, `ar-EG` currency and quantity formatting).
+## User Scenarios & Testing *(mandatory)*
 
-- **Simplicity Reference**: **Centry** is the interaction simplicity reference: sign in and land directly on Checkout, reach Inventory in one click, keep one search field and one primary action on each everyday screen, open receipt lookup on demand, tie stock actions and movement history to the selected variant, and group owner reporting, cashier provisioning, backup/restore, and license renewal under Settings.
-- **Technology Stack**: Tauri 2, Rust 2024, React 19, TypeScript, Vite, Tailwind CSS v4, pnpm, and bundled SQLite via `rusqlite` (`src-tauri/Cargo.toml`, `package.json`).
-- **Baseline Preservation**: Existing implemented behavior across `src/`, `src-tauri/`, `crates/flowery-license-protocol/`, and `apps/license-issuer/` is preserved as the active baseline pending user approval of this plan. Detailed specifications in `002-sales`, `003-inventory`, `004-activation`, and `005-local-update` remain authoritative for their respective domains.
+### User Story 1 - Direct Cash Checkout with Saved Receipt (Priority: P1 — Confirmed Workflow & Business Behavior)
 
-### In Scope
+An authorized shop operator (owner or cashier) signs in offline on a Windows shop computer, lands directly on Checkout, searches or scans active cosmetics items, adjusts cart quantities within available stock, enters cash tendered, and completes the sale to receive a durable receipt (`FL-00000001`) with stock automatically deducted—all within a calm, high-contrast, Arabic RTL interface that remains legible and usable on both wide and narrow desktop windows.
 
-1. **Owner & Cashier Access**: First-run owner account creation, owner-created cashier accounts, Argon2 password hashing, and strict Rust + UI role enforcement.
-2. **Cosmetics Catalog & Optional Photos**: Products and sellable variants (shade/size `label`), unique `sku`, optional unique `barcode`, integer minor-unit EGP pricing, stock quantity, reorder threshold, archive/reactivate, and optional bundled cosmetic sprite icons or local custom WebP thumbnails stored in SQLite.
-3. **Stock Receiving, Corrections & History**: Atomic stock receipts and reasoned stock adjustments (positive or negative, never below zero) with a paged, attributable movement ledger.
-4. **Direct Cash Checkout & Saved Receipts**: Shift-free direct cash checkout, cart quantity limits against stock, tender/change calculation, idempotent retry handling, and durable receipts (`FL-00000001`) with immutable line price/description snapshots.
-5. **Owner Full Voids**: Single-use full sale reversal by the owner with a required reason, atomic stock restoration, and `'void'` movement logging.
-6. **Daily Totals & Low-Stock Visibility**: Owner daily gross sales, refunds, and net sales by Windows local date, plus low-stock indicators for active variants at or below their reorder level.
-7. **Local Backup & Restore**: Owner-only SQLite online backup export and verified restore with pre-restore recovery snapshots, schema migration of older backups, and device-independent licensing.
-8. **Independent Offline Activation & Issuer**: Device-bound Ed25519 offline license verification in Flowery (`FLOWERY1` tokens, Windows `MachineGuid`-derived `device_id`) paired with the separate CLI and GUI issuer (`apps/license-issuer`) holding external signing keys.
-9. **Local NSIS Updates**: In-place Windows x64 offline upgrade via `Flowery_<version>_x64-setup.exe` preserving shop data and compatible activation.
+**Confirmation Status**: **Confirmed** — Current cash checkout workflow and business rules are approved by the user and MUST be preserved unchanged.
 
-### Out of Scope
+**Independent Test**: On an offline Windows machine, sign in, add an in-stock cosmetics variant to the cart, enter cash tendered (`>= total`), confirm the sale, verify the saved receipt reference (`FL-00000001`), change due, and stock deduction, and look up the receipt by both `1` and `FL-00000001` at both wide (`1280px`) and narrow (`480px`) window widths and `100%`–`130%` zoom.
 
-Manual shift open/close or opening float, cash drawer reconciliation, Telegram notifications, PlayStation operations, multi-shop/multi-branch management, tax or fiscal authority integration, card/split payments, partial returns or exchanges, dedicated thermal printer or hardware scanner drivers, batch/expiry tracking, supplier purchasing, and loyalty programs.
+**Acceptance Scenarios**:
 
----
-
-## 2. Existing Work, Known Limitations, and Proposed Verification
-
-| Category | Observed State in Repository |
-| --- | --- |
-| **Existing Work (Implemented Baseline)** | Version `0.1.2` implements 5 SQLite migrations (`0001_catalog.sql`–`005_catalog_images.sql`, `user_version = 5`), 19 Tauri commands (`src-tauri/src/main.rs`), Arabic RTL UI (`index.html`, `src/app/App.tsx`, `src/features/*`), `flowery-license-protocol`, and the `apps/license-issuer` CLI + GUI. Rust tests already exist for stock/ledger atomicity and variant images (`catalog.rs`), checkout/retry/void/legacy shifts/archived receipts (`checkout.rs`), daily report dates (`reports.rs`), backup/corrupt-backup/v4-migration restore (`backup.rs`), and license protocol (`flowery-license-protocol/src/tests.rs`). Disposable-key Windows walkthroughs were recorded in `002`–`005`. |
-| **Known Limitations (Current Baseline)** | 1. **Receipt lookup input**: `CheckoutPage.tsx` searches by numeric `saleId` (`<input type="number">`) rather than parsing formatted `FL-00000001` strings or listing recent receipts.<br>2. **Archived stock movements in Rust**: `catalog.rs` (`stock_receive`, `stock_adjust`) does not reject `archived = 1` at the Rust boundary (UI hides those actions, though `catalogError` defines `itemArchived`).<br>3. **Catalog edit scope**: `catalog_update` edits `price_minor`, `archived`, and optional image fields only; name, brand, label, SKU, barcode, and reorder level are immutable after creation.<br>4. **Barcode case sensitivity**: `0001_catalog.sql` defines `sku` with `COLLATE NOCASE UNIQUE`, whereas `barcode` uses default binary `UNIQUE` and `create()` checks `barcode = ?2` without `COLLATE NOCASE`.<br>5. **Account lifecycle & single session**: Single owner only (`single_owner` index), single in-memory `Sessions` slot, and no UI for cashier password reset, cashier deactivation, or owner password reset.<br>6. **Checkout thumbnail & low-stock placement**: Checkout loads active catalog with `includeImages = false` (thumbnails appear in Inventory only); low-stock indicators appear on Inventory rather than in Settings.<br>7. **Test & release gaps**: No dedicated Rust unit test covers duplicate SKU/barcode rejection + disk reopen persistence (`T007` in prior draft), and customer-keyed NSIS release + clean-install/upgrade checks (`004` A09, `005` task 4) remain open because production keys live outside Git. |
-| **Proposed Verification (This Plan)** | After Gate 0 approval: run full `cargo test` (desktop + license protocol) and `pnpm build` checks, add/verify any approved targeted tests or fixes, and complete the Windows verification matrix across all 10 acceptance cases below—culminating in production-keyed NSIS packaging and upgrade verification when external keys are supplied. |
+1. **Given** an operator on Checkout with active in-stock variants, **When** the operator searches by name/SKU/barcode or scans a code, **Then** matching items appear clearly with price, stock availability, and `<bdi>`-isolated codes, while out-of-stock items show an explicit `"نفد المخزون"` indicator and cannot be added.
+2. **Given** an operator with items in the cart, **When** the operator enters cash tendered, **Then** the cart summary displays the total and live change due (or remaining shortfall) with tabular numeric alignment and clear status contrast before submission.
+3. **Given** a completed cash sale, **When** the sale succeeds, **Then** the interface displays an Arabic confirmation banner with receipt reference (`<bdi>FL-...</bdi>`), total, tender, and change due, plus quick actions to view the receipt dialog or start a new sale (`بيع جديد`), and returns focus to the search/scan input.
+4. **Given** an operator opening the Receipts dialog, **When** searching by numeric ID (`1`) or formatted reference (`FL-00000001`), **Then** the saved receipt displays immutable line snapshots, totals, and (for Owners) the void option.
 
 ---
 
-## 3. Functional Requirements
+### User Story 2 - Cosmetics Catalog & Stock Control (Priority: P2 — `[PROVISIONAL — Unconfirmed Workflow]`)
 
-- **FR-001 (Access & Roles)**: Create exactly one local owner account on initial setup (`auth_setup`) and allow only the owner to create cashier accounts (`auth_create_cashier`). Enforce role boundaries in Rust commands (`Role::Owner` vs `Role::Cashier`) and hide owner-only UI controls from cashiers.
-- **FR-002 (Catalog & Identifiers)**: Maintain `products` (`name`, `brand`) and `product_variants` (`label` for shade/size, unique case-insensitive `sku`, optional unique `barcode`, integer `price_minor` in EGP piasters, `stock_quantity`, `reorder_level`, `archived`). Reject duplicate SKU/barcode identifiers and keep archived variants visible in owner filter and readable on past receipts while excluding them from new sales.
-- **FR-003 (Optional Bundled & Local Photos)**: Allow owners to attach, replace, or clear an optional variant image using either a bundled cosmetic icon ID (`lipstick`, `nail_polish`, `perfume`, `mascara`, `cream`, `serum` rendered via `public/product-images/cosmetics.webp`) or a local JPEG/PNG/WebP file resized in-browser to `<= 256px` WebP (`<= 70,000` data-URL chars / `<= 65,536` decoded bytes with `RIFF`/`WEBP` header validation in Rust). Reject filesystem paths and remote URLs. Render a neutral placeholder when unset.
-- **FR-004 (Stock Intake, Corrections & Ledger)**: Support atomic stock receipts (`receipt`, positive quantity) and manual corrections (`adjustment`, non-zero signed quantity with required note), blocking negative balances and recording every change in `stock_movements` with operator ID and timestamp. Provide owner-only paged movement history (`50` rows per page).
-- **FR-005 (Direct Cash Checkout & Saved Receipts)**: Open directly to Checkout after sign-in without requiring manual shift open/close (using internal compatibility row `DIRECT_SALE_GROUP = -1` in `shifts`). Compute total in minor units, enforce `stock_quantity >= quantity` and `tender_minor >= total_minor`, commit `sales`, `sale_lines` snapshots, stock decrements, and `'sale'` movements in one `Immediate` SQLite transaction, support idempotent retries by `request_id`, and return a durable receipt reference (`FL-00000001`).
-- **FR-006 (Owner Full Voids)**: Allow only the owner to fully void an unvoided sale with a non-empty reason (`sale_voids` primary key), restoring original line quantities and writing `'void'` stock movements in one transaction. Reject cashier voids and duplicate voids.
-- **FR-007 (Daily Totals & Low Stock)**: Provide owner daily `gross_minor`, `refund_minor`, and `net_minor` totals (`gross - refunds`) keyed by Windows local business date (`date(..., 'localtime')`), with refunds counted on `voided_at` date. Surface active variants with `stock_quantity <= reorder_level` in Inventory.
-- **FR-008 (Local Backup & Restore)**: Allow only the owner to export a consistent SQLite snapshot (`backup_create`, never overwriting an existing file) and restore a validated backup (`backup_restore`) after explicit confirmation. Migrate older schema backups (e.g., `user_version = 4`) in a temporary snapshot, verify schema equality plus `pragma_integrity_check` and `pragma_foreign_key_check`, preserve a pre-restore copy under `%APPDATA%\com.flowery.desktop\recovery\`, clear active sessions, and never transfer device licenses.
-- **FR-009 (Independent Offline Activation & Issuer)**: Gate UI and protected Rust commands behind local Ed25519 verification (`FLOWERY1` token, product `"flowery"`, `MachineGuid`-derived 64-hex `device_id`, Windows clock check) using compile-time `FLOWERY_LICENSE_PUBLIC_KEY_HEX` and atomic `license.token` storage. Keep private signing keys strictly outside Git, bundles, and test fixtures inside the independent `apps/license-issuer` workflow. Verify replacement tokens before overwriting an active license.
-- **FR-010 (Local Windows NSIS Updates)**: Distribute upgrades as a versioned offline x64 NSIS setup (`Flowery_<version>_x64-setup.exe`, `currentUser`, `allowDowngrades: false`, `webviewInstallMode: skip`) preserving `productName` (`Flowery`), `identifier` (`com.flowery.desktop`), `%APPDATA%\com.flowery.desktop\flowery.sqlite3`, and compatible `license.token`.
-- **FR-011 (Arabic RTL Experience)**: Present all primary flows, labels, numbers, and error messages in Arabic RTL (`<html lang="ar" dir="rtl">`).
+The shop owner manages cosmetics products and their sellable variants (shades/sizes), attaches optional built-in icons or local thumbnails, receives stock deliveries, records reasoned stock adjustments, inspects stock movement history, and monitors low-stock or archived items. Cashiers can view active inventory read-only.
 
----
+**Confirmation Status**: **Unconfirmed / Provisional** — Workflow scope is pending explicit user confirmation; existing screens and dialogs MUST receive the unified visual redesign without altering data behavior or role permissions.
 
-## 4. Concrete Acceptance Cases
+**Independent Test**: Open Inventory as Owner, browse product cards, open Product Details dialog, inspect variant rows (including low-stock and highlighted states), open Add Product, Edit Variant, Stock Receipt/Adjustment, and Stock History dialogs, and verify consistent styling, clear hierarchy, `<bdi>` isolation, and narrow-window layout.
 
-| ID | Case | Concrete Preconditions, Steps & Expected Verification Outcome |
-| --- | --- | --- |
-| **AC-01** | **Offline Activation, Rejection & Safe Renewal** | With network disconnected and a Flowery build bound to a test/production public key: (a) a valid `FLOWERY1` token issued for the device `device_id` unlocks owner setup and remains active across restart; (b) tampered, expired, wrong-product, or wrong-device tokens are rejected with Arabic errors and keep a fresh install locked; (c) on an already-activated install, submitting an invalid renewal token keeps the existing valid `license.token` active. |
-| **AC-02** | **Role Enforcement (Owner vs. Cashier)** | Sign in as a cashier created by the owner: verify checkout, active catalog browsing, and receipt viewing succeed; verify Inventory hides edit/receive/adjust/history/archive controls and Settings is hidden; verify direct Rust IPC calls by the cashier to `catalog_create`, `catalog_update`, `stock_receive`, `stock_adjust`, `stock_history`, `checkout_void_sale`, `reports_daily`, `auth_create_cashier`, `backup_create`, and `backup_restore` are rejected. |
-| **AC-03** | **Catalog Variants, Duplicate Guard & Restart Persistence** | Owner creates two shade variants under one product/brand with unique SKUs, optional barcode, prices, and reorder levels. Attempting to create another variant reusing an existing SKU (including different case) or assigned barcode fails with `DuplicateIdentifier`. Restarting Flowery reloads both variants intact. |
-| **AC-04** | **Image Persistence & Lifecycle** | Owner creates/edits variants with (a) a built-in cosmetic icon (e.g., `lipstick` / `nail-polish` normalized to `nail_polish`), and (b) a local JPEG/PNG/WebP photo resized in-browser to `<= 256px` WebP (`<= 64KB`). Rust rejects filesystem paths, remote URLs, and invalid non-WEBP payloads. Reopening the app and restoring a backup preserve both images; replacing or clearing an image updates the catalog row cleanly. |
-| **AC-05** | **Stock Receiving, Adjustment & Ledger Atomicity** | Starting at `5` units, owner receives `4` and adjusts `-2` with a reason: balance becomes `7` and `stock_history` lists both movements with operator and timestamp. Attempting `-8` fails with `InsufficientStock` leaving balance `7`. Simulated ledger insert failure rolls back the `product_variants` balance update atomically. |
-| **AC-06** | **Stock + Sale Atomicity, Idempotent Retry & Snapshot Stability** | Variant A has `3` units at `100.00` EGP; Variant B has `0` units. Submitting a cart with `(A x 2, B x 1)` fails with `InsufficientStock` and leaves Variant A at `3` with zero sales/movements written. Submitting `(A x 2)` with `250.00` EGP cash succeeds, records `200.00` total and `50.00` change, reduces A to `1`, and returns `FL-00000001`. Retrying with the same `requestId` and payload returns the exact same receipt without decrementing stock again; retrying with the same `requestId` and modified cart/tender returns `RequestConflict`. Later changing A's price or archiving A leaves the saved receipt at `100.00` EGP and blocks new sales of A. |
-| **AC-07** | **Owner Void, Daily Totals & Low Stock** | Owner voids `FL-00000001` with a reason: stock for A returns from `1` to `3`, a `'void'` movement is recorded, and a second void returns `AlreadyVoided`. On that local business date, `reports_daily` reports gross `200.00`, refunds `200.00`, net `0.00` (and separate sale/void dates credit each date respectively). Any active variant with `stock_quantity <= reorder_level` displays the low-stock alert in Inventory. |
-| **AC-08** | **Old Data Upgrade & Legacy Compatibility** | (a) Restoring a `user_version = 4` SQLite backup (before `005_catalog_images.sql`) migrates automatically to `user_version = 5` with `image_type = NULL` and `image_data = NULL`, preserving all products, variants, operators, and sales; (b) opening a database containing pre-direct-sale `shifts` and `sales` rows allows direct checkout (`DIRECT_SALE_GROUP = -1`) and owner voiding of legacy receipts without altering legacy shift rows. |
-| **AC-09** | **Local Backup, Corrupt-Backup Safety & License Isolation** | Owner exports a backup to a new `.sqlite3` path (overwrite of existing file rejected with `DestinationExists`). Attempting to restore a corrupt or non-matching file returns `InvalidBackup` and leaves live data untouched. Confirming a valid restore replaces live data, saves a pre-restore copy in `recovery/`, forces re-login, and keeps the current device's `license.token` independent of the backup's origin device. |
-| **AC-10** | **Local NSIS Update Preserving Valid License & Data** | On an activated Windows installation with saved products, images, receipts, and `license.token`, close Flowery and install a higher-version `Flowery_<version>_x64-setup.exe` built with the same `com.flowery.desktop` identifier, `currentUser` scope, and matching public verification key (choosing *Do not uninstall* if prompted). Reopening Flowery preserves `flowery.sqlite3` and `license.token`, remains activated offline, and retrieves all saved catalog items, images, and receipts. |
+**Acceptance Scenarios**:
+
+1. **Given** an operator on Inventory, **When** viewing the product catalog at wide or narrow window widths, **Then** the search bar, scan-terminator selector, and product cards align cleanly without overflow or clipped actions.
+2. **Given** an Owner opening Product Details, Add Product, Edit Variant, Stock Receipt/Adjustment, or Stock History dialogs, **Then** all modal headers, form grids, image pickers, sticky action footers, and tables share the same visual system, focus rings, and RTL spacing.
+3. **Given** a Cashier viewing Inventory, **Then** Owner-only controls (create, edit, receive, adjust, archive, history) remain hidden.
 
 ---
 
-## 5. Material Open Decisions (Requires User Confirmation)
+### User Story 3 - Owner Controls, Voids, Daily Totals & Backup (Priority: P3 — `[PROVISIONAL — Unconfirmed Workflow]`)
 
-1. **Baseline Freeze vs. Targeted Pre-Release Fixes**: Should Spec 001 keep the current `0.1.2` application behavior unchanged (adding only missing verification coverage such as duplicate-SKU/restart automated tests and Windows release checks), or include small targeted fixes for the known limitations listed in Section 2 (specifically: `FL-` reference parsing in receipt lookup, `archived` check in Rust `stock_receive`/`stock_adjust`, case-insensitive barcode check, and/or an Inventory low-stock filter)?
-2. **Production Key Provisioning & Clean-Machine Release Window**: When and where will the external production Ed25519 key pair (`FLOWERY_LICENSE_PUBLIC_KEY_HEX`) be supplied outside Git to build and verify the customer-facing NSIS installer and local upgrade (`004` A09 / `005` task 4)?
-3. **Shop #1 Launch Policy Defaults**: Confirm that single-currency EGP cash-only checkout, whole-unit inventory without batch/expiry, on-screen receipts without thermal printer formatting, and owner-only single-owner auth without cashier deactivation or password-reset UI satisfy the first shop's launch requirements.
+The shop owner configures store identity, reviews daily sales totals, provisions cashier accounts, and exports or restores local backups in Settings, and can void unvoided sales from the Receipts dialog.
+
+**Confirmation Status**: **Unconfirmed / Provisional** — Workflow scope is pending explicit user confirmation; existing Settings sections and dialogs MUST receive the unified visual redesign without altering data behavior or permissions.
+
+**Independent Test**: Sign in as Owner, open Settings, inspect Store Identity, Daily Sales Summary, Cashier Accounts, Backup/Restore, and License Renewal sections, and verify consistent card hierarchy, disclosure toggles, form controls, and status messages.
+
+**Acceptance Scenarios**:
+
+1. **Given** an Owner on Settings, **When** expanding each disclosure section, **Then** summaries, metrics cards, forms, and backup confirmation controls render with consistent spacing, readable contrast, and zero horizontal overflow.
+2. **Given** a Cashier signed in, **Then** the Settings navigation item and Settings view remain inaccessible.
+
+---
+
+### User Story 4 - Setup, Sign-In & Offline Licensing Gate (Priority: P4 — `[PROVISIONAL — Unconfirmed Workflow]`)
+
+On first launch or when unactivated/expired, the operator interacts with the offline License Gate; once activated, the operator completes initial Owner setup or signs in via the Auth screen.
+
+**Confirmation Status**: **Unconfirmed / Provisional** — Offline licensing workflow is pending explicit user confirmation; License Gate and Auth screens MUST share the unified visual system rather than appearing as disconnected themes.
+
+**Independent Test**: Inspect License Gate (missing/error/renewal states) and Auth (initial setup and sign-in states) in both Light and Dark themes and at narrow window widths, verifying cohesive branding, readable inputs, clear focus rings, and Arabic RTL alignment.
+
+**Acceptance Scenarios**:
+
+1. **Given** an unactivated or renewing state, **When** viewing the License Gate, **Then** the card, `<bdi>` device ID field, token textarea, error alerts, and action buttons match the unified Flowery visual system.
+2. **Given** an unauthenticated state, **When** viewing Initial Owner Setup or Sign-In, **Then** the brand header, form fields, validation alerts, and primary submit button share the unified palette, typography, and spacing.
+
+---
+
+### Edge Cases
+
+- What happens when the desktop window is narrow (`340px`–`672px`) or display zoom is set to `130%`? Navigation, search bars, checkout columns, catalog cards, settings disclosures, and modal dialogs MUST reflow cleanly without horizontal page scrollbars or overlapping controls.
+- What happens when Latin SKUs, barcodes, receipt references (`FL-00000001`), brand names, or Windows backup paths appear inside Arabic sentences? `<bdi>` isolation and `dir="ltr"` inputs MUST prevent bidirectional scrambling.
+- What happens when switching between Light, Dark, and System themes or changing zoom (`80%`–`130%`)? Every screen—including License Gate, Auth, Checkout, Inventory, Settings, and all `<dialog>` modals—MUST update cohesively with WCAG AA contrast.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001 (Unified Original Visual System)**: All application screens (License Gate, Setup/Sign-In, App Shell, Checkout, Inventory, Settings, and all Dialogs) MUST share one coherent, original visual design system (tokens, typography, surfaces, borders, radii, shadows, buttons, inputs, badges, and alerts), eliminating conflicting per-route or layered legacy themes.
+- **FR-002 (Arabic RTL Offline Operation)**: The application MUST operate completely offline on Windows with `<html lang="ar" dir="rtl">`, bundled `Cairo Variable` typography, `tabular-nums` for all monetary/quantity/reference values, and `<bdi>` isolation for Latin/alphanumeric/path tokens, following [App Design Instructions](./design-instructions.md).
+- **FR-003 (Confirmed Cash Checkout Preservation)**: Existing cash checkout behavior (`US1`—direct landing, search/barcode scan, cart quantity bounds, tender/change calculation, atomic sale & stock deduction, receipt `FL-00000001` generation & lookup, and existing checkout tests) MUST remain intact.
+- **FR-004 (Hierarchy, Navigation & Density)**: The sticky app shell MUST clearly separate brand/store identity, primary navigation (`البيع`, `المخزون`, `الإعدادات` for Owner), display preferences (theme + zoom), operator badge, and sign-out, with balanced shop-floor density across all screens.
+- **FR-005 (Contrast, Focus & State Feedback)**: All interactive controls MUST meet WCAG AA contrast in both Light and Dark themes, expose a clear `:focus-visible` ring, and provide distinct visual treatments for loading, empty, active/selected, low-stock, out-of-stock, pending, error (`role="alert"`), success (`role="status"`), and voided states.
+- **FR-006 (Narrow Window & Zoom Responsiveness)**: All screens and dialogs MUST adapt cleanly down to `340px` viewport width and across `80%`–`130%` in-app zoom without horizontal overflow or clipped buttons.
+- **FR-007 (Preserved Data & Permissions)**: All backend commands, SQLite persistence, role-based visibility/authorization (Owner vs. Cashier), and licensing checks MUST remain unchanged.
+- **FR-008 (Provisional Scope Flagging)**: Unconfirmed workflows (`US2` Catalog/Stock Control, `US3` Owner Controls/Voids/Reports/Backup, `US4` Offline Licensing/Local Updates) MUST remain flagged as provisional in this specification until explicitly confirmed by the user.
+
+### Key Entities *(unchanged data model)*
+
+- **Store Profile**, **Operator Account** (`Owner` / `Cashier`), **Product & Product Variant**, **Stock Movement**, **Sale & Sale Line**, **Sale Void**, **Backup Snapshot**, **Device License** — all data structures and backend rules remain as implemented in the repository.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: **100%** of application screens and dialogs (License Gate, Setup/Sign-In, Checkout, Inventory, Settings, and 6+ modal dialogs) render from a single unified token and component system with zero per-page theme overrides.
+- **SC-002**: **100%** of existing cash checkout behavior and backend tests pass without regression.
+- **SC-003**: Primary screens and dialogs render without horizontal overflow or clipped primary actions at both desktop (`1280×800`) and narrow (`480×800` / `360×720`) viewport sizes and at `100%` and `130%` zoom.
+- **SC-004**: Interactive controls, status badges, and text meet WCAG AA contrast (`>= 4.5:1` normal text, `>= 3:1` UI/large text) and show visible `:focus-visible` indicators in both Light and Dark modes.
+- **SC-005**: TypeScript type-check and production Vite build complete with zero errors and zero new runtime dependencies.
+
+## Assumptions
+
+- **Single-Shop Offline Baseline**: Flowery targets a single Arabic-first cosmetics shop per Windows PC operating offline, using EGP currency and cash-only tender.
+- **No Backend or Permission Changes**: This redesign focuses exclusively on specification alignment, visual/UX architecture, and frontend presentation/layout improvements while preserving all existing Rust/SQLite behavior and permissions.
+- **Provisional Workflows**: Workflows outside confirmed direct cash checkout (`US2`–`US4`) remain provisional pending user confirmation.

@@ -13,6 +13,11 @@ description: "Task list template for feature implementation"
 
 **Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
 
+For restructuring, link implementation tasks to approved requirements and acceptance criteria.
+Include verification tasks for those criteria even when automated tests are optional.
+The parent assigns each task a single owner from the designated external workers and reviews
+the owner's validation results.
+
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: Can run in parallel (different files, no dependencies)
@@ -230,13 +235,13 @@ Task: "Create [Entity2] model in src/models/[entity2].py"
 
 ### Parallel Team Strategy
 
-With multiple developers:
+With independent work assigned to designated external workers:
 
 1. Team completes Setup + Foundational together
 2. Once Foundational is done:
-   - Developer A: User Story 1
-   - Developer B: User Story 2
-   - Developer C: User Story 3
+   - External worker A owns User Story 1
+   - External worker B owns User Story 2
+   - External worker C owns User Story 3
 3. Stories complete and integrate independently
 
 ---

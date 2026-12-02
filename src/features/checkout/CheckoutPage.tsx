@@ -13,7 +13,19 @@ function readField(form: HTMLFormElement, name: string) {
   return String(new FormData(form).get(name) ?? "").trim();
 }
 
-export function CheckoutPage({ token, isOwner, active }: { token: string; isOwner: boolean; active: boolean }) {
+function parseReceiptQuery(raw: string): number | null {
+  const match = /^(?:FL-)?0*([1-9][0-9]*)$/i.exec(raw.trim());
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
+  token: string;
+  isOwner: boolean;
+  active: boolean;
+  onNavigateInventory?: () => void;
+}) {
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [cart, setCart] = useState<Cart>({});
@@ -29,6 +41,7 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
   const [receiptsOpen, setReceiptsOpen] = useState(false);
   const [pendingScans, setPendingScans] = useState(0);
   const busy = useRef(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const cartRef = useRef<Cart>({});
   const scanGeneration = useRef(0);
   const pendingScansRef = useRef(0);
@@ -65,11 +78,20 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
     };
   }, [token, reload, active]);
 
+  useEffect(() => {
+    if (active && !loading && !receiptsOpen) {
+      searchInputRef.current?.focus();
+    }
+  }, [active, loading, receiptsOpen]);
+
   const cartItems = items.flatMap((item) => {
     const quantity = cart[item.id] ?? 0;
     return quantity > 0 ? [{ ...item, quantity }] : [];
   });
   const total = cartItems.reduce((sum, item) => sum + item.priceMinor * item.quantity, 0);
+  const trimmedTender = tender.trim();
+  const tenderValid = trimmedTender !== "" && new RegExp(`^${moneyPattern}$`).test(trimmedTender);
+  const tenderPreviewMinor = tenderValid ? moneyInMinorUnits(trimmedTender) : null;
   const search = query.trim().toLocaleLowerCase("ar-EG");
   const matches = items.filter((item) => [item.name, item.brand, item.label, item.sku, item.barcode]
     .some((value) => value?.toLocaleLowerCase("ar-EG").includes(search)));
@@ -92,6 +114,7 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
   function changeQuantity(item: CatalogItem, change: number) {
     const quantity = (cartRef.current[item.id] ?? 0) + change;
     if (quantity < 0 || quantity > item.stockQuantity) return;
+    if (change > 0) setLastSale(null);
     const next = { ...cartRef.current, [item.id]: quantity };
     cartRef.current = next;
     setCart(next);
@@ -134,6 +157,7 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
       const next = { ...cartRef.current, [item.id]: quantity + 1 };
       cartRef.current = next;
       setCart(next);
+      setLastSale(null);
       setScanNotice(`تمت إضافة ${item.name}${item.label ? ` · ${item.label}` : ""} إلى السلة.`);
     }).catch((failure: unknown) => {
       if (activeRef.current && tokenRef.current === scanToken && generation === scanGeneration.current) setScanNotice(catalogError(failure));
@@ -147,7 +171,11 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
   function sell(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pendingScansRef.current > 0 || busy.current) return;
-    const tenderMinor = moneyInMinorUnits(tender);
+    if (tenderPreviewMinor === null) {
+      setError("راجع المبلغ المدفوع وحاول مرة تانية.");
+      return;
+    }
+    const tenderMinor = tenderPreviewMinor;
     const lines = cartItems.map(({ id, quantity }) => ({ variantId: id, quantity }));
     const signature = JSON.stringify({ tenderMinor, lines });
     void run(async () => {
@@ -162,12 +190,17 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
       setCart({});
       setTender("");
       setReload((value) => value + 1);
+      searchInputRef.current?.focus();
     });
   }
 
   function findReceipt(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const id = Number(readField(event.currentTarget, "saleId"));
+    const id = parseReceiptQuery(readField(event.currentTarget, "saleId"));
+    if (id === null) {
+      setError("رقم الإيصال غير صحيح. اكتب رقم مثل 1 أو FL-00000001.");
+      return;
+    }
     void run(async () => { setReceipt(await checkoutApi.receipt(token, id)); });
   }
 
@@ -199,38 +232,56 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
         }}>إعادة المحاولة</button>
         : <p role="status">جاري تحميل الأصناف…</p>)}
       {lastSale && <div className="message success sale-status">
-        <p role="status">تم تسجيل البيع <bdi>{lastSale.reference}</bdi> · الباقي {formatMoney(lastSale.changeMinor)}</p>
-        <button className="button quiet" type="button" disabled={pending} onClick={() => {
-          setError("");
-          setReceipt(lastSale);
-          setReceiptsOpen(true);
-        }}>عرض الإيصال</button>
+        <p role="status">تم تسجيل البيع <bdi>{lastSale.reference}</bdi> · الإجمالي {formatMoney(lastSale.totalMinor)} · المدفوع {formatMoney(lastSale.tenderMinor)} · الباقي {formatMoney(lastSale.changeMinor)}</p>
+        <div className="sale-status-actions">
+          <button className="button quiet" type="button" disabled={pending} onClick={() => {
+            setError("");
+            setReceipt(lastSale);
+            setReceiptsOpen(true);
+          }}>عرض الإيصال</button>
+          <button className="button quiet" type="button" disabled={pending} onClick={() => {
+            setLastSale(null);
+            searchInputRef.current?.focus();
+          }}>بيع جديد</button>
+        </div>
       </div>}
       {!loading && (
           <div className="checkout-grid">
             <section className="section-card">
               <h2>الأصناف</h2>
-              <search className="catalog-search checkout-search">
-                <Search size={18} aria-hidden="true" />
-                <label htmlFor="checkout-search" className="visually-hidden">ابحث بالاسم أو امسح الكود</label>
-                <input id="checkout-search" name="query" type="search" maxLength={120} placeholder="ابحث بالاسم أو امسح الكود"
-                  value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={handleScanKeyDown} />
-              </search>
-              <label className="scan-terminator">نهاية المسح<select aria-label="إنهاء المسح بزر" value={terminator} onChange={(event) => setTerminator(event.target.value as "Enter" | "Tab")}><option value="Enter">Enter</option><option value="Tab">Tab</option></select></label>
+              <div className="checkout-toolbar">
+                <search className="catalog-search checkout-search">
+                  <Search size={18} aria-hidden="true" />
+                  <label htmlFor="checkout-search" className="visually-hidden">ابحث بالاسم أو امسح الكود</label>
+                  <input ref={searchInputRef} id="checkout-search" name="query" type="search" maxLength={120} placeholder="ابحث بالاسم أو امسح الكود"
+                    value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={handleScanKeyDown} />
+                </search>
+                <label className="scan-terminator">نهاية المسح<select aria-label="إنهاء المسح بزر" value={terminator} onChange={(event) => setTerminator(event.target.value as "Enter" | "Tab")}><option value="Enter">Enter</option><option value="Tab">Tab</option></select></label>
+              </div>
               {scanNotice && <p className="message" role="status">{scanNotice}</p>}
-              {matches.length === 0 ? <p className="muted">مفيش أصناف مطابقة.</p> : <ul className="checkout-list">
-                {matches.map((item) => (
-                  <li key={item.id}>
+              {items.length === 0 ? (
+                <div className="empty-state-inline">
+                  <p className="muted">لا توجد أصناف متاحة للبيع بعد.</p>
+                  {isOwner && onNavigateInventory
+                    ? <button type="button" className="button secondary" onClick={onNavigateInventory}>إضافة صنف من المخزون</button>
+                    : <p className="muted">اطلب من صاحب المحل إضافة الأصناف أولًا.</p>}
+                </div>
+              ) : matches.length === 0 ? <p className="muted">مفيش أصناف مطابقة.</p> : <ul className="checkout-list">
+                {matches.map((item) => {
+                  const outOfStock = item.stockQuantity <= 0;
+                  return (
+                  <li key={item.id} className={outOfStock ? "is-out-of-stock" : undefined}>
                     <div>
-                      <strong>{item.name}{item.label && ` · ${item.label}`}</strong>
-                      <small><bdi>{item.sku}</bdi> · {formatMoney(item.priceMinor)} · المتاح {formatQuantity(item.stockQuantity)}</small>
+                      <strong><bdi>{item.name}</bdi>{item.label && <> · <bdi>{item.label}</bdi></>}</strong>
+                      <small><bdi>{item.sku}</bdi> · {formatMoney(item.priceMinor)} · {outOfStock ? <span className="stock-empty-badge">نفد المخزون</span> : <>المتاح {formatQuantity(item.stockQuantity)}</>}</small>
                     </div>
                     <button type="button" className="button secondary" aria-label={`إضافة ${item.name} للسلة`}
                       disabled={pending || (cart[item.id] ?? 0) >= item.stockQuantity} onClick={() => changeQuantity(item, 1)}>
                       <Plus size={17} aria-hidden="true" /> إضافة
                     </button>
                   </li>
-                ))}
+                  );
+                })}
               </ul>}
             </section>
             <section className="section-card sale-cart">
@@ -239,7 +290,7 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
                 {cartItems.map((item) => (
                   <li key={item.id}>
                     <div>
-                      <strong>{item.name}{item.label && ` · ${item.label}`}</strong>
+                      <strong><bdi>{item.name}</bdi>{item.label && <> · <bdi>{item.label}</bdi></>}</strong>
                       <small>{formatMoney(item.priceMinor * item.quantity)}</small>
                     </div>
                     <div className="quantity-controls">
@@ -255,6 +306,11 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
               <p className="cart-total"><strong>الإجمالي</strong><strong>{formatMoney(total)}</strong></p>
               <form className="stack-form" aria-labelledby="cart-title" onSubmit={sell}>
                 <MoneyInput label="المدفوع نقدًا بالجنيه" value={tender} onChange={setTender} />
+                {cartItems.length > 0 && tenderPreviewMinor !== null && (
+                  tenderPreviewMinor >= total
+                    ? <p className="tender-preview is-change" role="status">الباقي للعميل: <strong>{formatMoney(tenderPreviewMinor - total)}</strong></p>
+                    : <p className="tender-preview is-short">المتبقي لإتمام الدفع: <strong>{formatMoney(total - tenderPreviewMinor)}</strong></p>
+                )}
                 <button className="button primary" type="submit" disabled={pending || pendingScans > 0 || cartItems.length === 0}>
                   <Banknote size={19} aria-hidden="true" /> تسجيل البيع
                 </button>
@@ -266,7 +322,7 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
         onClose={() => { setReceiptsOpen(false); setError(""); }}>
         {error && <p role="alert" className="message error">{error}</p>}
         <form className="stack-form" aria-label="البحث عن إيصال" onSubmit={findReceipt}>
-          <label>رقم الإيصال<input name="saleId" type="number" required min={1} step={1} /></label>
+          <label>رقم الإيصال<input name="saleId" type="text" inputMode="text" dir="ltr" required maxLength={24} placeholder="FL-00000001" /></label>
           <button className="button secondary" type="submit" disabled={pending}>
             <ReceiptText size={18} aria-hidden="true" /> عرض الإيصال
           </button>
@@ -275,7 +331,7 @@ export function CheckoutPage({ token, isOwner, active }: { token: string; isOwne
           <h3>إيصال رقم {formatQuantity(receipt.saleId)} <bdi>{receipt.reference}</bdi></h3>
           <ul className="checkout-list">
             {receipt.lines.map((line) => <li key={line.variantId}>
-              <span>{line.description} × {formatQuantity(line.quantity)}</span>
+              <span><bdi>{line.description}</bdi> × {formatQuantity(line.quantity)}</span>
               <span>{formatMoney(line.quantity * line.unitPriceMinor)}</span>
             </li>)}
           </ul>

@@ -40,6 +40,11 @@
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
+For restructuring, map proposed changes to approved requirements and acceptance criteria.
+For replacement Spec 1, confirm that every inherited scope decision has explicit user approval.
+Check that the plan assigns project changes to designated external workers and reserves
+coordination and review for the parent.
+
 [Gates determined based on constitution file]
 
 ## Project Structure

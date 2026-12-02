@@ -93,7 +93,7 @@ function Store({ renewLicense, preferences, onPreferencesChange }: {
       setRecoveryPath("");
       setSession(next);
     }} /> : <>
-      <div hidden={page !== "checkout"}><CheckoutPage token={session.token} isOwner={isOwner} active={page === "checkout"} /></div>
+      <div hidden={page !== "checkout"}><CheckoutPage token={session.token} isOwner={isOwner} active={page === "checkout"} onNavigateInventory={() => setPage("inventory")} /></div>
       {page === "inventory" && <CatalogPage token={session.token} isOwner={isOwner} />}
       {page === "settings" && isOwner && <StoreSettings token={session.token} shopName={shopName} onShopNameChange={setShopName} renewLicense={renewLicense} onRestore={(path) => {
         setRecoveryPath(path);
@@ -112,12 +112,12 @@ function StoreSettings({ token, shopName, onShopNameChange, renewLicense, onRest
 }) {
   return (
     <main className="workspace settings-workspace">
-      <section className="page-heading"><div><p className="eyebrow">إدارة المحل</p><h1>الإعدادات</h1></div></section>
+      <section className="page-heading"><div><p className="eyebrow">إدارة المحل</p><h1>الإعدادات</h1><p>تخصيص هوية المحل والتقارير والحسابات والنسخ الاحتياطي</p></div></section>
       <StoreIdentitySetting token={token} value={shopName} onChange={onShopNameChange} />
       <SettingsDisclosure title="ملخص المبيعات"><DailyReportSection token={token} /></SettingsDisclosure>
       <SettingsDisclosure title="حسابات الكاشير"><CashierAccountSection token={token} /></SettingsDisclosure>
       <SettingsDisclosure title="النسخ الاحتياطي والاستعادة"><BackupSection token={token} onRestore={onRestore} /></SettingsDisclosure>
-      {renewLicense && <SettingsDisclosure title="الرخصة"><button className="button secondary" type="button" onClick={renewLicense}>تجديد رخصة Flowery</button></SettingsDisclosure>}
+      {renewLicense && <SettingsDisclosure title="الرخصة"><p className="muted">جدد رخصة التشغيل المحلية باستخدام رمز التفعيل الجديد الخاص بهذا الجهاز.</p><div className="action-row"><button className="button secondary" type="button" onClick={renewLicense}>تجديد رخصة Flowery</button></div></SettingsDisclosure>}
     </main>
   );
 }

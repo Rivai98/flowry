@@ -4,56 +4,91 @@
   align-items: center;
   justify-items: center;
   padding: clamp(1rem, 5vw, 3rem);
+  background: var(--bg-canvas);
 }
 
 .license-card {
   display: grid;
   width: min(100%, 34rem);
-  gap: 1.05rem;
-  padding: clamp(1.25rem, 5vw, 2.5rem);
-  border: 1px solid var(--line);
-  border-radius: 1rem;
-  background: var(--surface);
+  gap: 1rem;
+  padding: clamp(1.35rem, 5vw, 2.25rem);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1.35rem;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.license-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding-block-end: 0.85rem;
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.license-brand > div {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  text-align: start;
+}
+
+.license-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 2.9rem;
+  height: 2.9rem;
+  flex: none;
+  border-radius: 0.85rem;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in oklab, var(--accent) 24%, var(--border-subtle));
 }
 
 .license-card h1 {
-  color: var(--plum);
-  font-size: 1.65rem;
+  color: var(--ink-primary);
+  font-size: 1.45rem;
   font-weight: 850;
+  line-height: 1.25;
 }
 
 .license-card p {
-  color: var(--muted);
+  color: var(--ink-muted);
+  font-size: 0.92rem;
 }
 
 .license-field,
 .license-form {
   display: grid;
-  gap: .45rem;
+  gap: 0.4rem;
 }
 
 .license-form {
-  gap: .9rem;
+  gap: 0.9rem;
 }
 
 .license-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: .6rem;
+  gap: 0.65rem;
 }
 
 .license-field label {
+  font-size: 0.88rem;
   font-weight: 750;
+  color: var(--ink-primary);
 }
 
 .license-field input,
 .license-field textarea {
   width: 100%;
-  padding: .6rem .65rem;
-  border: 1px solid var(--line);
-  border-radius: .5rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.65rem;
+  color: var(--ink-primary);
+  background: var(--bg-canvas);
   font-family: ui-monospace, monospace;
-  font-size: .875rem;
+  font-size: 0.875rem;
 }
 
 .license-field textarea {
@@ -61,10 +96,16 @@
 }
 
 .license-card .license-error {
-  color: #9c263b;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.65rem;
+  color: var(--danger-ink);
+  background: var(--danger-bg);
+  border: 1px solid color-mix(in oklab, var(--danger-ink) 28%, var(--border-subtle));
+  font-weight: 650;
 }
 
 .license-loading {
   padding: 2rem;
   text-align: center;
+  color: var(--ink-muted);
 }

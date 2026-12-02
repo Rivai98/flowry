@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { Flower2 } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import "./license.css";
 
@@ -131,7 +132,13 @@ function ActivationForm({ status, onActivated, onCancel }: {
   return (
     <main className="license-shell">
       <section className="license-card" aria-labelledby="license-heading">
-        <h1 id="license-heading">{title}</h1>
+        <div className="license-brand">
+          <span className="license-brand-mark" aria-hidden="true"><Flower2 size={24} strokeWidth={1.8} /></span>
+          <div>
+            <h1 id="license-heading">{title}</h1>
+            <p lang="en" dir="ltr">Flowery</p>
+          </div>
+        </div>
         {status.issue ? <p>{issueText[status.issue]}</p> : null}
         {onCancel ? <p>ألصق رمز التجديد الصادر لهذا الجهاز.</p> : null}
         {status.deviceId ? (

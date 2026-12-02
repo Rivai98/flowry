@@ -1,30 +1,34 @@
 <!--
 Sync Impact Report
-- Version change: 1.2.0 -> 1.3.0 (MINOR: require Windows x64 and x86 release artifacts and independent acceptance)
+- Version change: 1.3.0 -> 2.0.0 (MAJOR because Principle I no longer fixes the first-release scope)
 - Modified principles:
-  - II. Keep the shop operational offline -> reinforced Windows offline reliability and runtime prerequisites
-  - III. Keep stock and money auditable -> reinforced atomic SQLite transaction integrity
-  - V. Validate complete workflows -> added reproducible architecture-specific Windows release gates (x64 and x86 required)
-  - VI. Distribute updates as local files -> preserved local installer identity, data, and compatible licensing guarantees
+  - I. Serve the shop floor now requires fresh scope confirmation for replacement Spec 1.
+  - V. Validate complete workflows now ties restructuring and verification to approved requirements
+    and acceptance criteria.
+  - Governance now defines who coordinates, reviews, authors, and validates changes.
 - Added sections:
-  - VII. Maintain structured, maintainable engineering
-  - VIII. Protect data with safe, recoverable backups
-  - IX. Qualify performance on low-end PCs
+  - None
 - Removed sections: None
-- Templates & specs checked:
-  - .specify/templates/plan-template.md (aligned — no contradiction; Constitution Check pulls gates from this file)
-  - .specify/templates/spec-template.md (aligned)
-  - .specify/templates/tasks-template.md (aligned)
-  - specs/003-inventory/spec.md (updated with Clarifications session 2026-12-01)
+- Templates requiring updates:
+  - ✅ Updated .specify/templates/plan-template.md
+  - ✅ Updated .specify/templates/spec-template.md
+  - ✅ Updated .specify/templates/tasks-template.md
 - Follow-up TODOs:
   - TODO(LOW_END_PC_PROFILE): Confirm target low-end Windows PC hardware specification and measurable performance budgets.
+  - Replacement Spec 1 product scope, workflow priorities, exclusions, and acceptance criteria
+    are pending user confirmation during specification.
 -->
 
 # Flowery Constitution
 
 ## I. Serve the shop floor
 
-Flowery is an Arabic-first, right-to-left Windows desktop application for cosmetics shops. The first release prioritizes the daily sequence of catalog setup, receiving stock, checkout, voids and daily sales review. Kontrol is the reference for architecture and applicable operational workflows. Manual shifts, cash drawer reconciliation, Telegram and PlayStation operations are out of scope.
+Flowery is an Arabic-first, right-to-left Windows desktop application for cosmetics shops.
+Kontrol is the reference for architecture and applicable operational workflows.
+Replacement Spec 1 MUST establish its product scope from scratch through user-confirmed
+requirements and acceptance criteria. Existing specs and code MUST be used as discovery inputs.
+Any inherited inclusion, exclusion, or workflow priority requires explicit user confirmation
+before it can define replacement Spec 1 scope.
 
 ## II. Keep the shop operational offline
 
@@ -41,6 +45,10 @@ Flowery verifies signed, product-specific licenses locally. The separate issuer 
 ## V. Validate complete workflows
 
 Deliver and verify end-to-end slices through normal application entry points. Prioritize checkout integrity, role enforcement, database migrations and offline activation. Material feature work uses Spec Kit specifications, plans and tasks; small fixes may be tracked directly with a concise acceptance check.
+
+Restructuring plans and implementation tasks MUST trace proposed changes to approved requirements
+and acceptance criteria. Verification MUST demonstrate those criteria through the normal
+application entry points where applicable.
 
 Every release MUST pass reproducible, architecture-specific Windows release gates (automated backend/frontend checks, interactive end-to-end verification, and upgrade/install verification), while preserving prior Windows verification evidence and existing feature numbering. Each Windows release MUST produce two separately labeled, version-matched local setup files: x64 (64-bit) and x86 (32-bit). Verify clean install, offline activation, core workflows, and in-place updates on a compatible Windows environment for each architecture before distributing the release.
 
@@ -62,6 +70,12 @@ Catalog lookups, paginated movement histories, image payloads and local UI rende
 
 ## Governance
 
+The parent MUST coordinate work, assign a single owner per task, and review results against the
+acceptance criteria. All project changes MUST be authored by designated external workers only.
+The designated workers are Codex 1, Codex 2, Codex 3, and Antigravity (`agy`). Built-in subagents
+MUST NOT perform project work. Each worker MUST validate their changes and report the results to
+the parent for review. Tasks MAY run in parallel when their work is independent.
+
 Record scope, architecture or principle changes in the affected specification and plan, and amend this constitution with a semantic version bump and `YYYY-MM-DD` date. Versioning follows semantic rules: MAJOR for backward-incompatible removals or redefinitions of core principles, MINOR for new principles or materially expanded mandatory guidance, and PATCH for non-semantic clarifications or wording fixes. Specifications, implementation plans (`Constitution Check`) and release checklists MUST verify compliance with these principles, preserve existing proposal statuses, feature numbering and prior verification evidence, and keep unresolved choices explicitly marked pending rather than assumed shipped or supported.
 
-**Version** 1.3.0 | **Ratified** 2026-11-30 | **Last amended** 2026-12-01
+**Version** 2.0.0 | **Ratified** 2026-11-30 | **Last amended** 2026-12-02

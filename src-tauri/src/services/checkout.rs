@@ -543,4 +543,142 @@ mod tests {
         void_sale(&mut connection, &owner, receipt.sale_id, "Returned").unwrap();
         assert_eq!(stock(&connection), 3);
     }
+
+    #[test]
+    fn offline_checkout_smoke_exact_insufficient_cash_receipt_lookup_and_restart_persistence() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("flowery-smoke.sqlite3");
+
+        {
+            let mut connection = crate::db::open(&db_path).unwrap();
+            connection
+                .execute_batch(
+                    "INSERT INTO operators (id, username, password_hash, role)
+                     VALUES (1, 'owner', 'hash', 'owner');
+                     INSERT INTO products (id, name, brand)
+                     VALUES (1, 'روج مطفي', 'Maybelline');
+                     INSERT INTO product_variants (id, product_id, label, sku, barcode, price_minor, stock_quantity)
+                     VALUES (1, 1, 'Rose 01', 'LIP-001', '6221234567890', 10000, 5);",
+                )
+                .unwrap();
+
+            let owner = Operator {
+                id: 1,
+                role: Role::Owner,
+            };
+
+            // Insufficient cash tender must be rejected with no sale or stock change.
+            let insufficient_cash = complete_sale(
+                &mut connection,
+                &owner,
+                SaleInput {
+                    request_id: "smoke-insufficient-cash".into(),
+                    tender_minor: 19999,
+                    lines: vec![SaleItemInput {
+                        variant_id: 1,
+                        quantity: 2,
+                    }],
+                },
+            );
+            assert!(matches!(
+                insufficient_cash,
+                Err(CheckoutError::InsufficientTender)
+            ));
+            assert_eq!(stock(&connection), 5);
+            assert!(matches!(
+                sale_receipt(&connection, 1),
+                Err(CheckoutError::SaleNotFound)
+            ));
+
+            // Insufficient stock must be rejected with no sale or stock change.
+            let insufficient_stock = complete_sale(
+                &mut connection,
+                &owner,
+                SaleInput {
+                    request_id: "smoke-insufficient-stock".into(),
+                    tender_minor: 60000,
+                    lines: vec![SaleItemInput {
+                        variant_id: 1,
+                        quantity: 6,
+                    }],
+                },
+            );
+            assert!(matches!(
+                insufficient_stock,
+                Err(CheckoutError::InsufficientStock)
+            ));
+            assert_eq!(stock(&connection), 5);
+
+            // Exact cash tender: 2 x 100.00 = 200.00, tender 200.00 -> change 0, stock 3.
+            let exact_receipt = complete_sale(
+                &mut connection,
+                &owner,
+                SaleInput {
+                    request_id: "smoke-exact-cash".into(),
+                    tender_minor: 20000,
+                    lines: vec![SaleItemInput {
+                        variant_id: 1,
+                        quantity: 2,
+                    }],
+                },
+            )
+            .unwrap();
+            assert_eq!(exact_receipt.sale_id, 1);
+            assert_eq!(exact_receipt.reference, "FL-00000001");
+            assert_eq!(exact_receipt.total_minor, 20000);
+            assert_eq!(exact_receipt.tender_minor, 20000);
+            assert_eq!(exact_receipt.change_minor, 0);
+            assert_eq!(stock(&connection), 3);
+
+            // Cash tender with change: 1 x 100.00, tender 150.00 -> change 50.00, stock 2.
+            let change_receipt = complete_sale(
+                &mut connection,
+                &owner,
+                SaleInput {
+                    request_id: "smoke-change-cash".into(),
+                    tender_minor: 15000,
+                    lines: vec![SaleItemInput {
+                        variant_id: 1,
+                        quantity: 1,
+                    }],
+                },
+            )
+            .unwrap();
+            assert_eq!(change_receipt.sale_id, 2);
+            assert_eq!(change_receipt.reference, "FL-00000002");
+            assert_eq!(change_receipt.total_minor, 10000);
+            assert_eq!(change_receipt.tender_minor, 15000);
+            assert_eq!(change_receipt.change_minor, 5000);
+            assert_eq!(stock(&connection), 2);
+
+            // Price change after sale must not alter saved receipt line snapshots.
+            connection
+                .execute(
+                    "UPDATE product_variants SET price_minor = 12500 WHERE id = 1",
+                    [],
+                )
+                .unwrap();
+        }
+
+        // Reopen disposable SQLite file to verify persistence across restart.
+        let reopened = crate::db::open(&db_path).unwrap();
+        assert_eq!(stock(&reopened), 2);
+
+        let lookup_first = sale_receipt(&reopened, 1).unwrap();
+        assert_eq!(lookup_first.reference, "FL-00000001");
+        assert_eq!(lookup_first.total_minor, 20000);
+        assert_eq!(lookup_first.change_minor, 0);
+        assert_eq!(lookup_first.lines.len(), 1);
+        assert_eq!(lookup_first.lines[0].description, "روج مطفي / Rose 01");
+        assert_eq!(lookup_first.lines[0].quantity, 2);
+        assert_eq!(lookup_first.lines[0].unit_price_minor, 10000);
+
+        let lookup_second = sale_receipt(&reopened, 2).unwrap();
+        assert_eq!(lookup_second.reference, "FL-00000002");
+        assert_eq!(lookup_second.change_minor, 5000);
+        assert!(matches!(
+            sale_receipt(&reopened, 999),
+            Err(CheckoutError::SaleNotFound)
+        ));
+    }
 }
