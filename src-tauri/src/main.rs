@@ -38,6 +38,8 @@ fn main() {
             services::auth::auth_login,
             services::auth::auth_logout,
             services::auth::auth_create_cashier,
+            services::auth::store_get_name,
+            services::auth::store_set_name,
             services::checkout::checkout_complete_sale,
             services::checkout::checkout_receipt,
             services::checkout::checkout_void_sale,

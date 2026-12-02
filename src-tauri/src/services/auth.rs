@@ -72,6 +72,7 @@ impl Sessions {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum AuthError {
     InvalidInput,
+    InvalidShopName,
     InvalidCredentials,
     AlreadyConfigured,
     UsernameTaken,
@@ -92,6 +93,7 @@ impl From<rusqlite::Error> for AuthError {
 pub(crate) struct Login {
     token: String,
     role: Role,
+    username: String,
 }
 
 #[tauri::command]
@@ -107,6 +109,7 @@ pub(crate) fn auth_setup(
     db: State<'_, Database>,
     username: String,
     password: String,
+    shop_name: Option<String>,
 ) -> Result<(), AuthError> {
     require_license(&app)?;
     let username = username.trim();
@@ -116,9 +119,14 @@ pub(crate) fn auth_setup(
     if owner_exists(&transaction)? {
         return Err(AuthError::AlreadyConfigured);
     }
+    let shop_name = validated_shop_name(shop_name.unwrap_or_default())?;
     transaction.execute(
         "INSERT INTO operators (username, password_hash, role) VALUES (?1, ?2, 'owner')",
         params![username, hash],
+    )?;
+    transaction.execute(
+        "UPDATE store_settings SET setting_value = ?1 WHERE setting_key = 'shop_name'",
+        [if shop_name.is_empty() { "Flowery" } else { shop_name.as_str() }],
     )?;
     transaction.commit()?;
     Ok(())
@@ -150,7 +158,53 @@ pub(crate) fn auth_login(
     Ok(Login {
         token,
         role: operator.role,
+        username: username.trim().to_owned(),
     })
+}
+
+#[tauri::command]
+pub(crate) fn store_get_name(
+    app: AppHandle,
+    db: State<'_, Database>,
+    sessions: State<'_, Sessions>,
+    token: String,
+) -> Result<String, AuthError> {
+    require_license(&app)?;
+    sessions.operator(&token)?;
+    let connection = db.lock().map_err(|_| AuthError::Storage)?;
+    Ok(connection.query_row(
+        "SELECT setting_value FROM store_settings WHERE setting_key = 'shop_name'",
+        [],
+        |row| row.get(0),
+    )?)
+}
+
+#[tauri::command]
+pub(crate) fn store_set_name(
+    app: AppHandle,
+    db: State<'_, Database>,
+    sessions: State<'_, Sessions>,
+    token: String,
+    shop_name: String,
+) -> Result<String, AuthError> {
+    require_license(&app)?;
+    sessions.require_owner(&token)?;
+    let shop_name = validated_shop_name(shop_name)?;
+    let shop_name = if shop_name.is_empty() { "Flowery" } else { shop_name.as_str() };
+    let connection = db.lock().map_err(|_| AuthError::Storage)?;
+    connection.execute(
+        "UPDATE store_settings SET setting_value = ?1 WHERE setting_key = 'shop_name'",
+        [shop_name],
+    )?;
+    Ok(shop_name.to_owned())
+}
+
+fn validated_shop_name(name: String) -> Result<String, AuthError> {
+    let name = name.trim();
+    if name.chars().count() > 80 {
+        return Err(AuthError::InvalidShopName);
+    }
+    Ok(name.to_owned())
 }
 
 #[tauri::command]

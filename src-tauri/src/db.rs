@@ -10,6 +10,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/004_catalog_archive.sql"),
     include_str!("../migrations/005_catalog_images.sql"),
     include_str!("../migrations/006_grouped_products.sql"),
+    include_str!("../migrations/007_store_identity.sql"),
 ];
 
 pub fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { Flower2 } from "lucide-react";
 import { authApi, authError } from "./api";
 import type { Session } from "./api";
 
@@ -18,7 +19,11 @@ export function SignIn({ onLogin }: { onLogin: (session: Session) => void }) {
   }, [reload]);
 
   return (
-    <main className="workspace narrow">
+    <main className="workspace narrow auth-workspace">
+      <div className="auth-brand">
+        <span className="auth-brand-mark" aria-hidden="true"><Flower2 size={29} strokeWidth={1.7} /></span>
+        <div><strong lang="en" dir="ltr">Flowery</strong><p>كل تفاصيل المحل في مكان واحد</p></div>
+      </div>
       {setup === null ? (
         <div className="section-card">
           {loadError ? <>
@@ -33,12 +38,13 @@ export function SignIn({ onLogin }: { onLogin: (session: Session) => void }) {
         title={setup ? "إعداد حساب صاحب المحل" : "تسجيل الدخول"}
         action={setup ? "إنشاء الحساب" : "دخول"}
         creating={setup}
+        shopNameField={setup}
         onSubmit={async (credentials) => {
           if (setup) {
             await authApi.setup(credentials);
             setSetup(false);
           }
-          onLogin(await authApi.login(credentials));
+          onLogin(await authApi.login({ username: credentials.username, password: credentials.password }));
         }}
       />}
     </main>
@@ -65,12 +71,13 @@ export function CashierAccountSection({ token }: { token: string }) {
   );
 }
 
-function CredentialsForm({ title, action, creating, onSubmit, embedded }: {
+function CredentialsForm({ title, action, creating, onSubmit, embedded, shopNameField = false }: {
   title: string;
   action: string;
   creating: boolean;
   embedded?: boolean;
-  onSubmit: (credentials: { username: string; password: string }) => Promise<void>;
+  shopNameField?: boolean;
+  onSubmit: (credentials: { username: string; password: string; shopName?: string }) => Promise<void>;
 }) {
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
@@ -85,7 +92,7 @@ function CredentialsForm({ title, action, creating, onSubmit, embedded }: {
     setPending(true);
     setError("");
     try {
-      await onSubmit({ username: String(data.get("username")), password: String(data.get("password")) });
+      await onSubmit({ username: String(data.get("username")), password: String(data.get("password")), ...(shopNameField ? { shopName: String(data.get("shopName") ?? "").trim() } : {}) });
       form.reset();
     } catch (failure) {
       setError(authError(failure));
@@ -99,6 +106,7 @@ function CredentialsForm({ title, action, creating, onSubmit, embedded }: {
     <section className={embedded ? undefined : "section-card"}>
       {embedded ? <h2 id="credentials-title">{title}</h2> : <h1 id="credentials-title">{title}</h1>}
       <form className="stack-form" aria-labelledby="credentials-title" onSubmit={submit}>
+        {shopNameField && <label>اسم المحل<input name="shopName" type="text" autoComplete="organization" maxLength={80} placeholder="مثال: محل الورد" /></label>}
         <label>اسم المستخدم *<input name="username" type="text" autoComplete="username" spellCheck={false} required maxLength={64} /></label>
         <label>كلمة السر *<input name="password" type="password" autoComplete={creating ? "new-password" : "current-password"} required minLength={creating ? 8 : undefined} maxLength={1024} /></label>
         {error && <p className="message error" role="alert">{error}</p>}
