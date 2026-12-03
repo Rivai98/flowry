@@ -1,25 +1,50 @@
-# Sales implementation plan
+# Implementation Plan: Sales Checkout Reliability
 
-## Desktop flow
+**Checkout** `main` at planning baseline `df2b7a3`
 
-The Arabic RTL sales page loads the active catalog, maintains the cart, and uses a cash tender form. It displays the most recent sale and opens receipt lookup on demand. Owner reporting lives in settings. An active device license and signed-in session gate the Rust entry points.
+**Date** 2026-12-03
 
-- [Checkout page](../../src/features/checkout/CheckoutPage.tsx)
-- [Sales client](../../src/features/checkout/api.ts)
-- [Reports page](../../src/features/administration/AdministrationPage.tsx)
+**Input** [Spec 2](spec.md)
 
-## Data and behavior
+## Summary
 
-The Rust checkout service uses integer minor units and reads the current catalog and stock before accepting new sales. A single SQLite transaction writes the sale, receipt line snapshots, stock decrements, and stock movements. The saved request ID supports retries for the same operator, tender, and cart.
+Keep the confirmed cash flow and add explicit recovery for catalog refresh and receipt lookup. Separate the receipt dialog from checkout state so the work can proceed in isolated worktrees. Preserve the typed desktop commands and SQLite schema. Regression-check existing owner functions without changing their scope.
 
-The void command authorizes the owner in Rust. It writes one reversal per sale and restores stock in one transaction. The daily report sums sales and reversals on their respective dates in Windows local time.
+## Technical Context
 
-The SQLite sales schema still has a legacy shift reference. Direct sales use an internal grouping row and existing sales retain their original references. Old receipts remain searchable and eligible for reversal.
+- **Stack** Tauri 2, Rust (2024), rusqlite/SQLite, React 19, TypeScript, Vite and pnpm. Use the repository lockfiles and existing UI classes.
+- **Target** Arabic RTL Windows desktop, offline with WebView2 installed. One local shop per installation. Release validation covers x64 and x86.
+- **Data** Existing SQLite tables and versioned migrations. Checkout's current session owns the transient draft and retry ID.
+- **Validation** Rust service tests for persistence invariants, TypeScript and Vite through `pnpm build`, and offline Tauri walkthroughs. A test-only Tauri-boundary stub can induce failure for the two UI lanes.
+- **Performance** Reuse the existing catalog command and scanner generation guard. Fetch once per explicit retry or existing refresh trigger. Avoid polling or remote fetches. Record the agreed low-end Windows profile and thresholds before release qualification.
 
-- [Checkout service](../../src-tauri/src/services/checkout.rs)
-- [Reporting service](../../src-tauri/src/services/reports.rs)
-- [Sales and receipt schema](../../src-tauri/migrations/002_checkout.sql)
+## Constitution Check
 
-## Validation
+Reviewed before research and after design.
 
-Automated checks cover the Rust transaction and role rules, receipt stability after archiving, legacy compatibility, and report dates. The native Windows walkthrough verified cashier checkout, receipt persistence across a local update, owner reversal and daily totals. See [tasks](tasks.md).
+| Principle | Planning gate |
+| --- | --- |
+| I. Shop floor | FR-001–FR-005 preserve Spec 1 US1 and its Arabic design. Existing void/report behavior stays provisional under FR-006. |
+| II. Offline | Run through the local desktop with the existing bundled assets and Windows prerequisites. |
+| III. Auditability | Rust transactions, integer minor units and receipt snapshots remain authoritative. Exercise write rollback and replay on the existing schema. |
+| IV. Licensing | Existing product-specific gate and roles apply. Real release verification uses an offline license with issuer-held private keys. |
+| V. Complete workflows | FR/SC coverage in tasks, desktop walkthrough and designated worker ownership. Preserve historical verification. Require automated, native, clean install and in-place update evidence per architecture for release. |
+| VI. Local updates | Retain existing identity and data directory. Record x64 and x86 version-matched installers during release qualification. |
+| VII. Maintainability | UI previews and recovery state stay in React. Validation, authorization and persistence stay in Rust. Reuse current typed command contracts. |
+| VIII. Backups | Keep existing snapshot/restore path and schema compatibility. Use disposable data for QA. |
+| IX. Low-end PCs | Keep requests bounded by existing triggers and limits. Target hardware and performance thresholds are pending release qualification inputs. |
+
+## Project Structure
+
+- `src/features/checkout/CheckoutPage.tsx` owns the catalog, cart and tender and mounts the receipt dialog.
+- Proposed `src/features/checkout/ReceiptsDialog.tsx` owns receipt lookup and presentation. `src/features/checkout/api.ts` remains the existing typed command adapter.
+- `src-tauri/src/services/checkout.rs` owns checkout and receipts. Add a focused test inside its existing test module for rollback after a write. `src-tauri/src/services/reports.rs`, `src/features/administration/AdministrationPage.tsx` and `src-tauri/migrations/002_checkout.sql` are regression references.
+- Supporting artifacts are [research](research.md), [data model](data-model.md), [contracts](contracts/checkout.md), [quickstart](quickstart.md), [tasks](tasks.md) and [worktree handoff](worktree-handoff.md).
+
+## Delivery Phases
+
+1. Establish the baseline and agree the component contract before code branches.
+2. Implement the checkout recovery and receipt dialog component independently. Add transaction regression coverage in parallel.
+3. Wire the receipt component after both UI branches land. Run combined desktop and build gates. Qualify installers separately when preparing release.
+
+The optional Spec Kit context refresh is skipped to honor the planning scope and retain the existing agent context.
