@@ -473,6 +473,78 @@ mod tests {
     }
 
     #[test]
+    fn failed_write_rolls_back_sale_and_replays_without_conflict() {
+        let (mut connection, _, cashier) = shop();
+        connection
+            .execute_batch(
+                "UPDATE product_variants SET stock_quantity = 2 WHERE id = 2;
+                 CREATE TEMP TRIGGER fail_second_stock_movement
+                 BEFORE INSERT ON stock_movements
+                 WHEN NEW.variant_id = 2
+                 BEGIN
+                   SELECT RAISE(ABORT, 'simulated checkout write failure');
+                 END;",
+            )
+            .unwrap();
+
+        assert!(matches!(
+            complete_sale(&mut connection, &cashier, order(&[(1, 1), (2, 1)])),
+            Err(CheckoutError::Storage)
+        ));
+        assert_eq!(stock(&connection), 3);
+        assert_eq!(
+            connection
+                .query_row(
+                    "SELECT stock_quantity FROM product_variants WHERE id = 2",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )
+                .unwrap(),
+            2
+        );
+        assert_eq!(
+            connection
+                .query_row("SELECT COUNT(*) FROM sales", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            connection
+                .query_row("SELECT COUNT(*) FROM stock_movements", [], |row| {
+                    row.get::<_, i64>(0)
+                })
+                .unwrap(),
+            0
+        );
+
+        connection
+            .execute_batch("DROP TRIGGER fail_second_stock_movement;")
+            .unwrap();
+        let receipt = complete_sale(&mut connection, &cashier, order(&[(1, 1), (2, 1)])).unwrap();
+        let replay = complete_sale(&mut connection, &cashier, order(&[(1, 1), (2, 1)])).unwrap();
+        assert_eq!(receipt.reference, replay.reference);
+        assert_eq!(stock(&connection), 2);
+        assert_eq!(
+            connection
+                .query_row(
+                    "SELECT stock_quantity FROM product_variants WHERE id = 2",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )
+                .unwrap(),
+            1
+        );
+
+        let mut conflict = order(&[(1, 1), (2, 1)]);
+        conflict.tender_minor += 1;
+        assert!(matches!(
+            complete_sale(&mut connection, &cashier, conflict),
+            Err(CheckoutError::RequestConflict)
+        ));
+        assert_eq!(stock(&connection), 2);
+    }
+
+    #[test]
     fn owner_void_restores_stock_once() {
         let (mut connection, owner, cashier) = shop();
         let receipt = complete_sale(&mut connection, &cashier, order(&[(1, 2)])).unwrap();
