@@ -1,21 +1,12 @@
 # Flowery
 
-Flowery is an Arabic right-to-left Windows desktop application for cosmetics shops. The first release covers catalog and stock, cash checkout and voids, daily sales totals, local backup and offline activation.
+Flowery is an Arabic right-to-left Windows desktop application for cosmetics shops.
 
 ## Project specification
 
-[Constitution](.specify/memory/constitution.md)
+The first-release product specification is pending product discovery. Earlier specifications, plans, and verification records are available in the [discovery archive](specs/_archive/README.md).
 
-| Feature | Spec | Plan | Tasks |
-| --- | --- | --- | --- |
-| Catalog and inventory (first) | [Spec](specs/003-inventory/spec.md) | [Plan](specs/003-inventory/plan.md) | [Tasks](specs/003-inventory/tasks.md) |
-| Sales | [Spec](specs/002-sales/spec.md) | [Plan](specs/002-sales/plan.md) | [Tasks](specs/002-sales/tasks.md) |
-| Activation | [Spec](specs/004-activation/spec.md) | [Plan](specs/004-activation/plan.md) | [Tasks](specs/004-activation/tasks.md) |
-| Local update | [Spec](specs/005-local-update/spec.md) | [Plan](specs/005-local-update/plan.md) | [Tasks](specs/005-local-update/tasks.md) |
-
-[Spec 001](specs/001-cosmetics-shop/spec.md) describes the overall shop release. Begin business workflow review with the catalog and inventory feature above.
-
-The project includes the Spec Kit 0.11.3 PowerShell workflows and Codex skills. The first release assumes one store and cash tender. The cashier can go straight to checkout.
+The project includes the [constitution](.specify/memory/constitution.md), Spec Kit 0.11.3 PowerShell workflows, and Codex skills.
 
 ## Run on Windows
 
