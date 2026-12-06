@@ -5,7 +5,7 @@ Sync Impact Report
   - I. Serve the shop floor now requires fresh scope confirmation for replacement Spec 1.
   - V. Validate complete workflows now ties restructuring and verification to approved requirements
     and acceptance criteria.
-  - Governance now defines who coordinates, reviews, authors, and validates changes.
+- Repository maintenance: worker coordination, authorship, and validation rules live in AGENTS.md.
 - Added sections:
   - None
 - Removed sections: None
@@ -69,12 +69,6 @@ Owner-initiated backups MUST export consistent SQLite snapshots without silently
 Catalog lookups, paginated movement histories, image payloads and local UI rendering MUST remain lightweight and bounded so shop operations stay responsive on constrained Windows hardware. Releases MUST be qualified against the agreed target low-end Windows PC profile; concrete target hardware specs and measurable performance thresholds remain pending user clarification.
 
 ## Governance
-
-The parent MUST coordinate work, assign a single owner per task, and review results against the
-acceptance criteria. All project changes MUST be authored by designated external workers only.
-The designated workers are Codex 1, Codex 2, Codex 3, and Antigravity (`agy`). Built-in subagents
-MUST NOT perform project work. Each worker MUST validate their changes and report the results to
-the parent for review. Tasks MAY run in parallel when their work is independent.
 
 Record scope, architecture or principle changes in the affected specification and plan, and amend this constitution with a semantic version bump and `YYYY-MM-DD` date. Versioning follows semantic rules: MAJOR for backward-incompatible removals or redefinitions of core principles, MINOR for new principles or materially expanded mandatory guidance, and PATCH for non-semantic clarifications or wording fixes. Specifications, implementation plans (`Constitution Check`) and release checklists MUST verify compliance with these principles, preserve existing proposal statuses, feature numbering and prior verification evidence, and keep unresolved choices explicitly marked pending rather than assumed shipped or supported.
 

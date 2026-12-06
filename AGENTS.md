@@ -14,7 +14,7 @@ The parent may inspect files and diffs for review. Project changes belong to the
 
 1. Give each task a single owner and specify its scope, constraints, acceptance criteria, and expected validation.
 2. Run tasks in parallel only when their work is independent. Once a worker owns a task, wait for its result and avoid duplicating its work.
-3. Ask the worker to report its status, changed files, validation results, key decisions, and blockers.
+3. Each worker must validate its own changes and report its status, changed files, validation results, key decisions, and blockers to the parent.
 4. Review the result against the acceptance criteria. Send corrections to the worker or reassign the task if needed.
 5. Report the accepted outcome and any remaining blockers to the user.
 
