@@ -13,11 +13,6 @@ description: "Task list template for feature implementation"
 
 **Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
 
-For restructuring, link implementation tasks to approved requirements and acceptance criteria.
-Include verification tasks for those criteria even when automated tests are optional.
-The parent assigns each task a single owner from the designated external workers and reviews
-the owner's validation results.
-
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: Can run in parallel (different files, no dependencies)
@@ -35,7 +30,7 @@ the owner's validation results.
   ============================================================================
   IMPORTANT: The tasks below are SAMPLE TASKS for illustration purposes only.
 
-  The /speckit-tasks command MUST replace these with actual tasks based on:
+  The __SPECKIT_COMMAND_TASKS__ command MUST replace these with actual tasks based on:
   - User stories from spec.md (with their priorities P1, P2, P3...)
   - Feature requirements from plan.md
   - Entities from data-model.md
@@ -235,13 +230,13 @@ Task: "Create [Entity2] model in src/models/[entity2].py"
 
 ### Parallel Team Strategy
 
-With independent work assigned to designated external workers:
+With multiple developers:
 
 1. Team completes Setup + Foundational together
 2. Once Foundational is done:
-   - External worker A owns User Story 1
-   - External worker B owns User Story 2
-   - External worker C owns User Story 3
+   - Developer A: User Story 1
+   - Developer B: User Story 2
+   - Developer C: User Story 3
 3. Stories complete and integrate independently
 
 ---

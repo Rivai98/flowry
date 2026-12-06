@@ -8,12 +8,6 @@
 
 **Input**: User description: "$ARGUMENTS"
 
-<!--
-  When drafting replacement Spec 1, establish scope from the user's requirements and acceptance
-  criteria. Use existing specs and code for discovery. Treat inherited inclusions, exclusions,
-  and priorities as pending until the user confirms them.
--->
-
 ## User Scenarios & Testing *(mandatory)*
 
 <!--
