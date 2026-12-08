@@ -1,0 +1,8 @@
+[workspace]
+resolver = "3"
+members = [
+  "src-tauri",
+  "crates/flowery-license-protocol",
+  "apps/license-issuer",
+  "apps/license-issuer/gui/src-tauri",
+]
