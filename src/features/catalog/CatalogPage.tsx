@@ -1,6 +1,9 @@
-import { ChevronLeft, PackageOpen, Plus, Search, X } from "lucide-react";
+import { ChevronLeft, PackageOpen, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatMoney, formatQuantity } from "../../shared/format";
+import { clearMatchingCode } from "../../shared/scanner/scannerCore";
+import { ScannerInput } from "../../shared/scanner/ScannerInput";
+import { useScannerInput } from "../../shared/scanner/useScannerInput";
 import { catalogApi, catalogError } from "./api";
 import type { CatalogItem, ProductDetail, ProductSummary } from "./api";
 import { CatalogCardMedia, VariantThumbnail } from "./CatalogImages";
@@ -13,8 +16,6 @@ type DetailsAction = { type: "edit"; item: CatalogItem } | { type: "receipt"; it
   | { type: "history"; item: CatalogItem } | { type: "add" } | { type: "photo" };
 
 export function CatalogPage({ token, isOwner }: { token: string; isOwner: boolean }) {
-  const [query, setQuery] = useState("");
-  const [terminator, setTerminator] = useState<"Enter" | "Tab">("Enter");
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState<ProductSummary[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -29,9 +30,36 @@ export function CatalogPage({ token, isOwner }: { token: string; isOwner: boolea
   const [detailsAction, setDetailsAction] = useState<DetailsAction | null>(null);
   const moreRequest = useRef(false);
   const pageVersion = useRef(0);
-  const scanGeneration = useRef(0);
 
-  useEffect(() => () => { scanGeneration.current += 1; }, [token]);
+  const {
+    query,
+    setQuery,
+    terminator,
+    setTerminator,
+    handleKeyDown: handleScanKeyDown,
+  } = useScannerInput({
+    token,
+    onClearCode: (code) => setSearch((current) => clearMatchingCode(current, code)),
+    onResolved: (result, { clearHandledCode }) => {
+      if (result.status === "found" && result.item && result.productId !== null) {
+        clearHandledCode();
+        setNotice("");
+        setSelected({ productId: result.productId, matchedVariantId: result.item.id });
+        return;
+      }
+      if (result.status === "archived" || result.status === "ambiguous") {
+        clearHandledCode();
+      }
+      setNotice(
+        result.status === "archived"
+          ? "الصنف مؤرشف؛ افتح المنتجات المؤرشفة لمراجعته."
+          : result.status === "ambiguous"
+            ? "الكود مرتبط بأكثر من صنف. راجع الأكواد قبل المتابعة."
+            : "الكود غير مسجل. يمكنك متابعة البحث بالاسم.",
+      );
+    },
+    onError: (failure) => setNotice(catalogError(failure)),
+  });
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(query.trim()), 250);
@@ -84,35 +112,16 @@ export function CatalogPage({ token, isOwner }: { token: string; isOwner: boolea
     {loadError && <div className="message error" role="alert">{loadError}<button className="button secondary" type="button" onClick={() => { setLoadError(""); setLoading(true); setReload((value) => value + 1); }}>إعادة المحاولة</button></div>}
     {notice && <p className="message success" role="status">{notice}</p>}
     <section className="catalog-panel" aria-label="المنتجات">
-      <div className="catalog-header"><search className="catalog-search"><Search size={18} aria-hidden="true" />
-        <label htmlFor="catalog-query" className="visually-hidden">ابحث بالاسم أو امسح الكود</label>
-        <input id="catalog-query" type="search" maxLength={120} placeholder="ابحث بالاسم أو امسح الكود" autoComplete="off" value={query} onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.repeat || event.nativeEvent.isComposing) return;
-            if (event.key !== terminator) return;
-            const code = query.trim();
-            if (!code || code.length > 64) return;
-            event.preventDefault();
-            const generation = scanGeneration.current;
-            void catalogApi.resolveCode(token, code).then((result) => {
-              if (generation !== scanGeneration.current) return;
-              const clearHandledCode = () => {
-                setQuery((current) => current.trim() === code ? "" : current);
-                setSearch((current) => current.trim() === code ? "" : current);
-              };
-              if (result.status === "found" && result.item && result.productId !== null) {
-                clearHandledCode();
-                setNotice("");
-                setSelected({ productId: result.productId, matchedVariantId: result.item.id });
-              } else {
-                if (result.status === "archived" || result.status === "ambiguous") clearHandledCode();
-                setNotice(result.status === "archived" ? "الصنف مؤرشف؛ افتح المنتجات المؤرشفة لمراجعته." : result.status === "ambiguous" ? "الكود مرتبط بأكثر من صنف. راجع الأكواد قبل المتابعة." : "الكود غير مسجل. يمكنك متابعة البحث بالاسم.");
-              }
-            }).catch((failure: unknown) => { if (generation === scanGeneration.current) setNotice(catalogError(failure)); });
-          }} />
-      </search>
-      <label className="scan-terminator">نهاية المسح<select aria-label="إنهاء المسح بزر" value={terminator} onChange={(event) => setTerminator(event.target.value as "Enter" | "Tab")}><option value="Enter">Enter</option><option value="Tab">Tab</option></select></label>
-      </div>
+      <ScannerInput
+        inputId="catalog-query"
+        containerClassName="catalog-header"
+        searchClassName="catalog-search"
+        query={query}
+        terminator={terminator}
+        onQueryChange={setQuery}
+        onTerminatorChange={setTerminator}
+        onKeyDown={handleScanKeyDown}
+      />
       {visible.length > 0 ? <ul className="catalog-grid product-grid" aria-label="قائمة المنتجات">{visible.map((product) => <li key={product.id}>
         <article className="catalog-card product-card"><button type="button" className="catalog-card-open" onClick={() => setSelected({ productId: product.id, matchedVariantId: product.matchedVariantId })} aria-label={`فتح ${product.name}`}>
           <div className="catalog-card-media"><CatalogCardMedia imageType={product.imageType} imageData={product.imageData} /></div>

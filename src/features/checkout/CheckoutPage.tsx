@@ -1,24 +1,16 @@
-import { Banknote, Minus, Plus, ReceiptText, Search, X } from "lucide-react";
+import { Banknote, Minus, Plus, ReceiptText } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent, KeyboardEvent, ReactNode } from "react";
+import type { FormEvent } from "react";
 import { formatMoney, formatQuantity, moneyInMinorUnits, moneyPattern } from "../../shared/format";
+import { ScannerInput } from "../../shared/scanner/ScannerInput";
+import { useScannerInput } from "../../shared/scanner/useScannerInput";
 import { catalogApi, catalogError } from "../catalog/api";
 import type { CatalogItem } from "../catalog/api";
 import { checkoutApi, checkoutError } from "./api";
 import type { Receipt } from "./api";
+import { ReceiptDialog } from "./ReceiptDialog";
 
 type Cart = Record<number, number>;
-
-function readField(form: HTMLFormElement, name: string) {
-  return String(new FormData(form).get(name) ?? "").trim();
-}
-
-function parseReceiptQuery(raw: string): number | null {
-  const match = /^(?:FL-)?0*([1-9][0-9]*)$/i.exec(raw.trim());
-  if (!match) return null;
-  const id = Number(match[1]);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
-}
 
 export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
   token: string;
@@ -29,37 +21,74 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [cart, setCart] = useState<Cart>({});
-  const [query, setQuery] = useState("");
-  const [terminator, setTerminator] = useState<"Enter" | "Tab">("Enter");
   const [scanNotice, setScanNotice] = useState("");
   const [tender, setTender] = useState("");
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const [pending, setPending] = useState(false);
-  const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [lastSale, setLastSale] = useState<Receipt | null>(null);
   const [receiptsOpen, setReceiptsOpen] = useState(false);
-  const [pendingScans, setPendingScans] = useState(0);
+  const [dialogReceipt, setDialogReceipt] = useState<Receipt | null>(null);
   const busy = useRef(false);
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const cartRef = useRef<Cart>({});
-  const scanGeneration = useRef(0);
-  const pendingScansRef = useRef(0);
-  const activeRef = useRef(active);
-  const tokenRef = useRef(token);
-  activeRef.current = active;
-  tokenRef.current = token;
   const attempt = useRef<{ signature: string; requestId: string } | null>(null);
 
+  const {
+    query,
+    setQuery,
+    terminator,
+    setTerminator,
+    pendingScans,
+    pendingScansRef,
+    inputRef: searchInputRef,
+    focusInput,
+    invalidateScans,
+    handleKeyDown: handleScanKeyDown,
+  } = useScannerInput({
+    token,
+    active,
+    disabled: pending,
+    canScan: () => !busy.current,
+    onScanStart: () => setScanNotice(""),
+    onResolved: (result, { clearHandledCode }) => {
+      if (result.status === "missing") {
+        setScanNotice("لا يوجد صنف مطابق لهذا الكود. يمكنك متابعة البحث بالاسم أو مراجعة الكود.");
+        return;
+      }
+      if (result.status === "ambiguous") {
+        clearHandledCode();
+        setScanNotice("الكود مرتبط بأكثر من صنف. راجع الأكواد قبل البيع.");
+        return;
+      }
+      if (result.status === "archived" || !result.item) {
+        clearHandledCode();
+        setScanNotice("هذا الصنف مؤرشف ولا يمكن إضافته للبيع.");
+        return;
+      }
+      clearHandledCode();
+      const item = result.item;
+      setItems((current) => current.some((entry) => entry.id === item.id)
+        ? current.map((entry) => entry.id === item.id ? item : entry)
+        : [...current, item]);
+      const quantity = cartRef.current[item.id] ?? 0;
+      if (quantity >= item.stockQuantity) {
+        setScanNotice("وصلت للكمية المتاحة من هذا الصنف.");
+        return;
+      }
+      const next = { ...cartRef.current, [item.id]: quantity + 1 };
+      cartRef.current = next;
+      setCart(next);
+      setLastSale(null);
+      setScanNotice(`تمت إضافة ${item.name}${item.label ? ` · ${item.label}` : ""} إلى السلة.`);
+    },
+    onError: (failure) => setScanNotice(catalogError(failure)),
+  });
+
   useEffect(() => {
+    invalidateScans();
     if (!active) {
-      pendingScansRef.current = 0;
-      setPendingScans(0);
       return;
     }
-    pendingScansRef.current = 0;
-    setPendingScans(0);
-    const generation = ++scanGeneration.current;
     let current = true;
     catalogApi.list(token, false).then(
       (catalog) => {
@@ -71,18 +100,15 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
     );
     return () => {
       current = false;
-      if (scanGeneration.current === generation) {
-        scanGeneration.current += 1;
-        pendingScansRef.current = 0;
-      }
+      invalidateScans();
     };
-  }, [token, reload, active]);
+  }, [token, reload, active, invalidateScans]);
 
   useEffect(() => {
     if (active && !loading && !receiptsOpen) {
-      searchInputRef.current?.focus();
+      focusInput();
     }
-  }, [active, loading, receiptsOpen]);
+  }, [active, loading, receiptsOpen, focusInput]);
 
   const cartItems = items.flatMap((item) => {
     const quantity = cart[item.id] ?? 0;
@@ -120,54 +146,6 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
     setCart(next);
   }
 
-  function handleScanKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (!active || pending || busy.current || event.repeat || event.nativeEvent.isComposing || event.key !== terminator) return;
-    const code = query.trim();
-    if (!code || code.length > 64) return;
-    event.preventDefault();
-    setScanNotice("");
-    const generation = scanGeneration.current;
-    const scanToken = token;
-    pendingScansRef.current += 1;
-    setPendingScans(pendingScansRef.current);
-    void catalogApi.resolveCode(scanToken, code).then((result) => {
-      if (!activeRef.current || tokenRef.current !== scanToken || generation !== scanGeneration.current) return;
-      const clearHandledCode = () => setQuery((current) => current.trim() === code ? "" : current);
-      if (result.status === "missing") {
-        setScanNotice("لا يوجد صنف مطابق لهذا الكود. يمكنك متابعة البحث بالاسم أو مراجعة الكود.");
-        return;
-      }
-      if (result.status === "ambiguous") {
-        clearHandledCode();
-        setScanNotice("الكود مرتبط بأكثر من صنف. راجع الأكواد قبل البيع.");
-        return;
-      }
-      if (result.status === "archived" || !result.item) {
-        clearHandledCode();
-        setScanNotice("هذا الصنف مؤرشف ولا يمكن إضافته للبيع.");
-        return;
-      }
-      clearHandledCode();
-      const item = result.item;
-      setItems((current) => current.some((entry) => entry.id === item.id)
-        ? current.map((entry) => entry.id === item.id ? item : entry)
-        : [...current, item]);
-      const quantity = cartRef.current[item.id] ?? 0;
-      if (quantity >= item.stockQuantity) { setScanNotice("وصلت للكمية المتاحة من هذا الصنف."); return; }
-      const next = { ...cartRef.current, [item.id]: quantity + 1 };
-      cartRef.current = next;
-      setCart(next);
-      setLastSale(null);
-      setScanNotice(`تمت إضافة ${item.name}${item.label ? ` · ${item.label}` : ""} إلى السلة.`);
-    }).catch((failure: unknown) => {
-      if (activeRef.current && tokenRef.current === scanToken && generation === scanGeneration.current) setScanNotice(catalogError(failure));
-    }).finally(() => {
-      if (generation !== scanGeneration.current) return;
-      pendingScansRef.current = Math.max(0, pendingScansRef.current - 1);
-      setPendingScans(pendingScansRef.current);
-    });
-  }
-
   function sell(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pendingScansRef.current > 0 || busy.current) return;
@@ -184,42 +162,12 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
       }
       const sold = await checkoutApi.completeSale(token, { requestId: attempt.current.requestId, tenderMinor, lines });
       attempt.current = null;
-      setReceipt(sold);
       setLastSale(sold);
       cartRef.current = {};
       setCart({});
       setTender("");
       setReload((value) => value + 1);
-      searchInputRef.current?.focus();
-    });
-  }
-
-  function findReceipt(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy.current) return;
-    setReceipt(null);
-    const id = parseReceiptQuery(readField(event.currentTarget, "saleId"));
-    if (id === null) {
-      setError("رقم الإيصال غير صحيح. اكتب رقم مثل 1 أو FL-00000001.");
-      return;
-    }
-    void run(async () => { setReceipt(await checkoutApi.receipt(token, id)); });
-  }
-
-  function closeReceipts() {
-    if (busy.current) return;
-    setReceiptsOpen(false);
-    setError("");
-  }
-
-  function voidReceipt(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!receipt) return;
-    const reason = readField(event.currentTarget, "reason");
-    void run(async () => {
-      setReceipt(await checkoutApi.voidSale(token, receipt.saleId, reason));
-      setLastSale((previous) => previous?.saleId === receipt.saleId ? null : previous);
-      setReload((value) => value + 1);
+      focusInput();
     });
   }
 
@@ -229,6 +177,7 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
         <div><h1>البيع</h1><p>اختار الصنف وراجع السلة قبل التحصيل</p></div>
         <button className="button secondary" type="button" disabled={pending} onClick={() => {
           setError("");
+          setDialogReceipt(null);
           setReceiptsOpen(true);
         }}><ReceiptText size={18} aria-hidden="true" /> الإيصالات</button>
       </section>
@@ -244,12 +193,12 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
         <div className="sale-status-actions">
           <button className="button quiet" type="button" disabled={pending} onClick={() => {
             setError("");
-            setReceipt(lastSale);
+            setDialogReceipt(lastSale);
             setReceiptsOpen(true);
           }}>عرض الإيصال</button>
           <button className="button quiet" type="button" disabled={pending} onClick={() => {
             setLastSale(null);
-            searchInputRef.current?.focus();
+            focusInput();
           }}>بيع جديد</button>
         </div>
       </div>}
@@ -257,15 +206,18 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
           <div className="checkout-grid">
             <section className="section-card">
               <h2>الأصناف</h2>
-              <div className="checkout-toolbar">
-                <search className="catalog-search checkout-search">
-                  <Search size={18} aria-hidden="true" />
-                  <label htmlFor="checkout-search" className="visually-hidden">ابحث بالاسم أو امسح الكود</label>
-                  <input ref={searchInputRef} id="checkout-search" name="query" type="search" maxLength={120} placeholder="ابحث بالاسم أو امسح الكود"
-                    value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={handleScanKeyDown} />
-                </search>
-                <label className="scan-terminator">نهاية المسح<select aria-label="إنهاء المسح بزر" value={terminator} onChange={(event) => setTerminator(event.target.value as "Enter" | "Tab")}><option value="Enter">Enter</option><option value="Tab">Tab</option></select></label>
-              </div>
+              <ScannerInput
+                inputId="checkout-search"
+                inputName="query"
+                containerClassName="checkout-toolbar"
+                searchClassName="catalog-search checkout-search"
+                inputRef={searchInputRef}
+                query={query}
+                terminator={terminator}
+                onQueryChange={setQuery}
+                onTerminatorChange={setTerminator}
+                onKeyDown={handleScanKeyDown}
+              />
               {scanNotice && <p className="message" role="status">{scanNotice}</p>}
               {items.length === 0 ? (
                 <div className="empty-state-inline">
@@ -326,56 +278,23 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
             </section>
           </div>
       )}
-      {receiptsOpen && <CheckoutTool title="الإيصالات" pending={pending} onClose={closeReceipts}>
-        {error && <p role="alert" className="message error">{error}</p>}
-        <form className="stack-form" aria-label="البحث عن إيصال" onSubmit={findReceipt} noValidate>
-          <label>رقم الإيصال<input name="saleId" type="text" inputMode="text" dir="ltr" required readOnly={pending} maxLength={24} placeholder="FL-00000001" /></label>
-          <button className="button secondary" type="submit" disabled={pending}>
-            <ReceiptText size={18} aria-hidden="true" /> عرض الإيصال
-          </button>
-        </form>
-        {receipt && <div className="receipt-detail" aria-live="polite" key={receipt.saleId}>
-          <h3>إيصال رقم {formatQuantity(receipt.saleId)} <bdi>{receipt.reference}</bdi></h3>
-          <ul className="checkout-list">
-            {receipt.lines.map((line) => <li key={line.variantId}>
-              <span><bdi>{line.description}</bdi> × {formatQuantity(line.quantity)}</span>
-              <span>{formatMoney(line.quantity * line.unitPriceMinor)}</span>
-            </li>)}
-          </ul>
-          <p>الإجمالي {formatMoney(receipt.totalMinor)} · المدفوع {formatMoney(receipt.tenderMinor)} · الباقي {formatMoney(receipt.changeMinor)}</p>
-          {receipt.void ? <p className="message">تم إلغاء البيع. السبب {receipt.void.reason}</p>
-            : isOwner && <form className="stack-form" aria-label="إلغاء البيع" onSubmit={voidReceipt}>
-              <label>سبب إلغاء البيع<input name="reason" required maxLength={240} /></label>
-              <button className="button secondary" type="submit" disabled={pending}>إلغاء البيع وإرجاع المخزون</button>
-            </form>}
-        </div>}
-      </CheckoutTool>}
+      {receiptsOpen && (
+        <ReceiptDialog
+          token={token}
+          isOwner={isOwner}
+          initialReceipt={dialogReceipt}
+          onClose={() => {
+            setReceiptsOpen(false);
+            setDialogReceipt(null);
+          }}
+          onVoided={(saleId) => {
+            setLastSale((previous) => previous?.saleId === saleId ? null : previous);
+            setReload((value) => value + 1);
+          }}
+        />
+      )}
     </main>
   );
-}
-
-function CheckoutTool({ title, pending, onClose, children }: {
-  title: string;
-  pending: boolean;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
-
-  return <dialog ref={dialog} className="editor" aria-labelledby="checkout-tool-title"
-    onCancel={(event) => { event.preventDefault(); onClose(); }}>
-    <div className="editor-header">
-      <h2 id="checkout-tool-title">{title}</h2>
-      <button className="button icon-button" type="button" aria-label="إغلاق" disabled={pending}
-        onClick={onClose}><X size={20} aria-hidden="true" /></button>
-    </div>
-    {children}
-  </dialog>;
 }
 
 function MoneyInput({ label, value, onChange }: {
