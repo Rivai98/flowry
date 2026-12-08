@@ -7,13 +7,13 @@ import type { CatalogItem, ProductDetail, ProductVariantInput } from "./api";
 import { ImagePicker } from "./CatalogImages";
 
 type ImageValue = { imageType: "builtin" | "custom" | null; imageData: string | null };
-type VariantDraft = ProductVariantInput & { key: number };
+type VariantDraft = ProductVariantInput & { key: number; priceInput: string };
 type EditorMode = { type: "create" } | { type: "addVariant"; product: ProductDetail };
 const maxQuantity = 999_999_999;
 const moneyInputPattern = /^[0-9]{0,7}(?:\.[0-9]{0,2})?$/;
 
 function blankVariant(key: number, sku = ""): VariantDraft {
-  return { key, label: "", sku, skuGenerated: true, barcode: null, priceMinor: 0, reorderLevel: 0, openingQuantity: null, imageType: null, imageData: null };
+  return { key, label: "", sku, skuGenerated: true, barcode: null, priceMinor: 0, priceInput: "", reorderLevel: 0, openingQuantity: null, imageType: null, imageData: null };
 }
 
 function newRequestId() {
@@ -71,7 +71,7 @@ export function ProductEditor({ token, mode, onCreated, onAdded, onClose, backLa
     event.preventDefault();
     if (submitting.current || processingImage) return;
     const activeVariants = creating && !hasVariants ? variants.slice(0, 1) : variants;
-    const payloadVariants = activeVariants.map(({ key, ...row }) => row);
+    const payloadVariants = activeVariants.map(({ key, priceInput: _priceInput, ...row }) => row);
     const serialized = mode.type === "create"
       ? JSON.stringify({ name: name.trim(), brand: brand.trim(), imageType: productImage.imageType, imageData: productImage.imageData, variants: payloadVariants })
       : JSON.stringify({ productId: mode.product.id, variant: payloadVariants[0] });
@@ -123,9 +123,9 @@ export function ProductEditor({ token, mode, onCreated, onAdded, onClose, backLa
           {creating && hasVariants && variants.length > 1 && <legend>درجة أو حجم {index + 1}</legend>}
           <div className="editor-fields product-fields">
             {(!creating || hasVariants) && <label>الدرجة أو الحجم{hasVariants && " *"}<input required={hasVariants} maxLength={120} value={variant.label} onChange={(event) => updateVariant(variant.key, { label: event.target.value })} autoFocus={!creating && index === 0} /></label>}
-            <label>سعر البيع بالجنيه *<input type="text" dir="ltr" inputMode="decimal" required pattern={moneyPattern} value={variant.priceMinor ? (variant.priceMinor / 100).toFixed(2) : ""} placeholder="125.50" onChange={(event) => {
+            <label>سعر البيع بالجنيه *<input type="text" dir="ltr" inputMode="decimal" required pattern={moneyPattern} value={variant.priceInput} placeholder="125.50" onChange={(event) => {
               const value = event.target.value;
-              if (moneyInputPattern.test(value)) updateVariant(variant.key, { priceMinor: value === "" ? 0 : moneyInMinorUnits(value) });
+              if (moneyInputPattern.test(value)) updateVariant(variant.key, { priceInput: value, priceMinor: value === "" ? 0 : moneyInMinorUnits(value) });
             }} /></label>
             {creating && <label>الكمية عند الإضافة<input type="number" min={0} max={maxQuantity} step={1} value={variant.openingQuantity ?? ""} onChange={(event) => updateVariant(variant.key, { openingQuantity: event.target.value === "" ? null : Number(event.target.value) })} /></label>}
             <details className="variant-extra-details"><summary>تفاصيل إضافية</summary><div className="editor-fields product-fields">
