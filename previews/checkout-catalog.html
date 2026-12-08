@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>فلوري | رفّ الجمال</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0}
+h1,h2,h3,p,dl,dd{margin:0}
+button,input,summary{font:inherit}
+button,summary{cursor:pointer}
+button,input{min-block-size:40px}
+input{inline-size:100%;min-inline-size:0}
+bdi,input[dir="ltr"]{font-variant-numeric:tabular-nums}
+a{color:inherit}
+:where(button,input,summary,a):focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+summary{min-block-size:44px;align-content:center}
+.receipt-body{display:grid;gap:.65rem;padding-block:0 .75rem}
+.receipt-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+.receipt-body label{display:block;margin-block-end:.25rem}
+.receipt-body dl div{display:flex;justify-content:space-between;gap:.5rem}
+.note{font-size:.8rem}
+
+:root{--focus:#8e2868;--ink:#391d2e;--muted:#705061;--line:#e6ceda}
+body{background:#fbf2f3;color:var(--ink);font:16px/1.55 "Segoe UI",Tahoma,sans-serif}
+.frame{max-inline-size:1340px;margin-inline:auto;padding-inline:clamp(14px,4vw,54px)}
+header{background:#f1dce5;border-block-end:1px solid #e3c4d3}
+.masthead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-block:15px}
+.brand{font:bold 2rem/1.1 "Traditional Arabic","Times New Roman",serif;color:#6d254d}
+.masthead small,.note{color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(18rem,.46fr);gap:clamp(18px,3vw,40px);align-items:start;padding-block:28px}
+h1,h2{font-family:"Traditional Arabic","Times New Roman",serif;line-height:1.15}
+h1{font-size:clamp(2.5rem,5vw,4rem);color:#6d254d}
+h2{font-size:2rem}.card h2{font:700 1.04rem/1.45 "Segoe UI",Tahoma,sans-serif}
+.search{margin-block:12px 18px;display:grid;gap:5px}
+.search label{font-size:.88rem;font-weight:650}
+input,button{background:#fffdfb;border:1px solid #bc97ab;border-radius:8px;color:var(--ink);padding:7px 11px}
+button:hover{background:#f3e0eb}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;list-style:none;margin:0;padding:0}
+.card{border:1px solid var(--line);border-radius:15px;background:#fffdfb;min-inline-size:0}
+.art{display:grid;place-items:center;position:relative;min-block-size:100px;border-radius:14px 14px 0 0;background:radial-gradient(ellipse at 54% 38%,#fff9 0%,transparent 67%),var(--surface)}
+.pack{position:relative;display:block;box-shadow:12px 10px 12px #542d3630;transform:rotate(-12deg)}
+.pack::after{content:"";position:absolute;display:block}
+.lip{--surface:#ecc4cb}.lip .pack{inline-size:24px;block-size:47px;margin-block-start:22px;border-radius:2px 2px 4px 4px;background:linear-gradient(90deg,#522135,#a45568 36%,#6f3149)}
+.lip .pack::after{inset-block-end:100%;inset-inline-start:3px;inline-size:18px;block-size:25px;border-radius:65% 22% 0 0;background:linear-gradient(90deg,#943952,#d28590)}
+.mascara{--surface:#ddd1e6}.mascara .pack{inline-size:21px;block-size:73px;border-radius:6px;background:linear-gradient(0deg,transparent 58%,#937c9e 58% 62%,transparent 62%),linear-gradient(90deg,#231a2a,#63516c 42%,#2a2032)}
+.cleanser{--surface:#e8d8e2}.cleanser .pack{inline-size:36px;block-size:58px;margin-block-start:10px;border-radius:12px 12px 7px 7px;background:linear-gradient(0deg,transparent 28%,#fffdf6 28% 65%,transparent 65%),linear-gradient(90deg,#c77b9a,#f6c1d2 60%,#d691a8)}
+.cleanser .pack::after,.serum .pack::after{inset-block-end:100%;inset-inline-start:8px;inline-size:20px;block-size:13px;border-radius:3px 3px 0 0;background:#612b4a}
+.compact{--surface:#f3cec1}.compact .pack{inline-size:59px;block-size:52px;border-radius:50%;border:5px solid #8d5151;background:radial-gradient(ellipse at 36% 35%,#f9af8d,#bd6e63)}
+.pencil{--surface:#e7d6d2}.pencil .pack{inline-size:12px;block-size:65px;border-radius:3px;background:linear-gradient(90deg,#3e2525,#a77765 48%,#613f35)}
+.pencil .pack::after{inset-block-end:100%;inline-size:100%;block-size:13px;background:#794c41;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.serum{--surface:#e7debd}.serum .pack{inline-size:36px;block-size:43px;margin-block-start:15px;border-radius:8px;background:linear-gradient(0deg,transparent 23%,#fff7e3 23% 64%,transparent 64%),linear-gradient(90deg,#9a622b,#dfa651 49%,#b47a42)}
+.serum .pack::after{background:#543f2a}
+.card-info{padding:10px;display:grid;gap:5px}
+.card-info p,.category{font-size:.82rem;color:var(--muted)}
+.card-info button{inline-size:100%;margin-block-start:2px}
+.row,.basket-line,.basket-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+aside{background:#fffdfb;border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 12px 40px #6c345614}
+.basket-head{padding-block-end:8px}
+.basket-head span{font-size:.84rem;color:var(--muted)}
+.basket{list-style:none;margin:0;padding:0}
+.basket-line{border-block-start:1px solid var(--line);padding-block:9px}
+.basket-line small{display:block;color:var(--muted)}
+.total{font-size:1.25rem;color:#682648;padding-block:12px;border-block:1px solid var(--line)}
+.cash{padding-block:10px}.cash input{inline-size:8rem}
+.change{padding-block-end:10px;color:#682648}
+.primary{background:#70264e;color:#fff;font-weight:700;inline-size:100%}
+.primary:hover{background:#58203f}
+details{margin-block-start:10px;border-block-start:1px solid var(--line)}
+summary{font-weight:650}
+.note{margin-block-start:8px}
+@media(791px <= width <= 1060px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:790px){.layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:450px){.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
+@media(max-width:320px){.cards{grid-template-columns:minmax(0,1fr)}}
+
+</style>
+</head>
+<body>
+<header><div class="frame masthead"><span class="brand">فلوري</span><small>أمينة الصندوق · مريم حسن</small></div></header>
+<main class="frame layout">
+  <section aria-labelledby="catalog-title">
+    <h1 id="catalog-title">رفّ الجمال</h1>
+    <div class="search"><label for="catalog-search">مسح باركود أو بحث</label><input id="catalog-search" type="search" dir="auto" autocomplete="off" placeholder="اسم المنتج أو كود الصنف"></div>
+    <ul class="cards">
+      <li class="card"><div class="art lip" aria-hidden="true"><span class="pack"></span></div><div class="card-info"><span class="category">شفاه</span><h2>أحمر شفاه مطفي</h2><p>روز ترابي</p><div class="row"><strong><bdi dir="ltr">145.00</bdi> ج.م.</strong><small>متاح <bdi dir="ltr">12</bdi></small></div><button type="button" aria-label="أضيفي أحمر شفاه مطفي إلى السلة">أضيفي للسلة</button></div></li>
+      <li class="card"><div class="art mascara" aria-hidden="true"><span class="pack"></span></div><div class="card-info"><span class="category">عيون</span><h2>ماسكارا تكثيف</h2><p>أسود فاحم</p><div class="row"><strong><bdi dir="ltr">189.50</bdi> ج.م.</strong><small>متاح <bdi dir="ltr">8</bdi></small></div><button type="button" aria-label="أضيفي ماسكارا تكثيف إلى السلة">أضيفي للسلة</button></div></li>
+      <li class="card"><div class="art cleanser" aria-hidden="true"><span class="pack"></span></div><div class="card-info"><span class="category">عناية</span><h2>مزيل مكياج ميسيلار</h2><p>بشرة حساسة · ١٠٠ مل</p><div class="row"><strong><bdi dir="ltr">95.00</bdi> ج.م.</strong><small>متاح <bdi dir="ltr">15</bdi></small></div><button type="button" aria-label="أضيفي مزيل مكياج ميسيلار إلى السلة">أضيفي للسلة</button></div></li>
+      <li class="card"><div class="art compact" aria-hidden="true"><span class="pack"></span></div><div class="card-info"><span class="category">وجه</span><h2>أحمر خدود بودرة</h2><p>خوخي ناعم</p><div class="row"><strong><bdi dir="ltr">165.00</bdi> ج.م.</strong><small>متاح <bdi dir="ltr">5</bdi></small></div><button type="button" aria-label="أضيفي أحمر خدود بودرة إلى السلة">أضيفي للسلة</button></div></li>
+      <li class="card"><div class="art pencil" aria-hidden="true"><span class="pack"></span></div><div class="card-info"><span class="category">عيون</span><h2>قلم تحديد الحواجب</h2><p>بني داكن</p><div class="row"><strong><bdi dir="ltr">79.50</bdi> ج.م.</strong><small>متاح <bdi dir="ltr">9</bdi></small></div><button type="button" aria-label="أضيفي قلم تحديد الحواجب إلى السلة">أضيفي للسلة</button></div></li>
+      <li class="card"><div class="art serum" aria-hidden="true"><span class="pack"></span></div><div class="card-info"><span class="category">عناية</span><h2>سيروم ترطيب</h2><p>هيالورونيك · ٣٠ مل</p><div class="row"><strong><bdi dir="ltr">210.00</bdi> ج.م.</strong><small>متاح <bdi dir="ltr">6</bdi></small></div><button type="button" aria-label="أضيفي سيروم ترطيب إلى السلة">أضيفي للسلة</button></div></li>
+    </ul>
+  </section>
+  <aside aria-labelledby="basket-title">
+    <div class="basket-head"><h2 id="basket-title">سلة البيع</h2><span><bdi dir="ltr">4</bdi> قطع · نقدًا</span></div>
+    <ul class="basket">
+      <li class="basket-line"><div><strong>أحمر شفاه مطفي</strong><small>روز ترابي · <bdi dir="ltr">2</bdi> × <bdi dir="ltr">145.00</bdi></small></div><strong><bdi dir="ltr">290.00</bdi></strong></li>
+      <li class="basket-line"><div><strong>ماسكارا تكثيف</strong><small>أسود فاحم · <bdi dir="ltr">1</bdi> × <bdi dir="ltr">189.50</bdi></small></div><strong><bdi dir="ltr">189.50</bdi></strong></li>
+      <li class="basket-line"><div><strong>مزيل مكياج ميسيلار</strong><small>بشرة حساسة · ١٠٠ مل · <bdi dir="ltr">1</bdi> × <bdi dir="ltr">95.00</bdi></small></div><strong><bdi dir="ltr">95.00</bdi></strong></li>
+    </ul>
+    <div class="row total"><strong>مجموع السلة</strong><strong><bdi dir="ltr">574.50</bdi> ج.م.</strong></div>
+    <div class="row cash"><label for="catalog-cash">النقد المستلم</label><input id="catalog-cash" dir="ltr" inputmode="decimal" value="600.00"></div>
+    <div class="row change"><strong>الباقي للعميل</strong><strong><bdi dir="ltr">25.50</bdi> ج.م.</strong></div>
+    <button type="button" class="primary">حفظ البيع والإيصال</button>
+    <details ><summary>استرجاع إيصال محفوظ</summary><div class="receipt-body">
+  <div><label for="reference">مرجع الإيصال</label><input id="reference" dir="ltr" value="FL-01046" spellcheck="false"></div>
+  <button type="button">بحث بالمرجع</button>
+  <div><strong>إيصال سابق · <bdi dir="ltr">FL-01046</bdi></strong><p>أحمر شفاه مطفي، روز ترابي · قطعة واحدة</p></div>
+  <dl><div><dt>الإجمالي</dt><dd><bdi dir="ltr">145.00</bdi> ج.م.</dd></div><div><dt>النقد المستلم</dt><dd><bdi dir="ltr">150.00</bdi> ج.م.</dd></div><div><dt>الباقي</dt><dd><bdi dir="ltr">5.00</bdi> ج.م.</dd></div></dl>
+  <div class="receipt-actions"><button type="button">إعادة طباعة الإيصال</button></div>
+  <p class="note">يمكن طباعة الإيصال المحفوظ لاحقًا عند توفر طابعة حرارية.</p>
+</div></details>
+    <p class="note">معاينة ثابتة لواجهة البيع. القيم المعروضة للتجربة البصرية فقط.</p>
+  </aside>
+</main>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>فلوري | خطوات البيع</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0}
+h1,h2,h3,p,dl,dd{margin:0}
+button,input,summary{font:inherit}
+button,summary{cursor:pointer}
+button,input{min-block-size:40px}
+input{inline-size:100%;min-inline-size:0}
+bdi,input[dir="ltr"]{font-variant-numeric:tabular-nums}
+a{color:inherit}
+:where(button,input,summary,a):focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+summary{min-block-size:44px;align-content:center}
+.receipt-body{display:grid;gap:.65rem;padding-block:0 .75rem}
+.receipt-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+.receipt-body label{display:block;margin-block-end:.25rem}
+.receipt-body dl div{display:flex;justify-content:space-between;gap:.5rem}
+.note{font-size:.8rem}
+
+:root{--focus:#ad4c05;--ink:#22294c;--muted:#505874;--line:#d8dbeb;--navy:#252b60}
+body{background:#f0f0f8;color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",Tahoma,sans-serif}
+.frame{max-inline-size:1240px;margin-inline:auto;padding-inline:clamp(14px,4vw,50px)}
+header{background:#fff;border-block-end:1px solid var(--line)}
+.top,.row,.step-link{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+.top{min-block-size:61px;padding-block:8px}.brand{font-size:1.3rem;font-weight:800;color:var(--navy)}
+.top p,.hint,.note{color:var(--muted);font-size:.85rem}
+.intro{padding-block:23px 16px}
+h1{font-size:clamp(1.7rem,4vw,2.8rem);font-weight:850;line-height:1.18}
+h2{font-size:1.22rem}
+.steps{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.steps a{display:flex;align-items:center;gap:8px;text-decoration:none;padding:8px;border-block-end:3px solid var(--line);min-block-size:44px}
+.steps a:hover{background:#e4e5f5}
+.steps .payment-link{border-color:#6c62cc;font-weight:750}
+.marker{display:grid;place-items:center;flex:none;inline-size:26px;block-size:26px;border-radius:50%;background:#e1def8;color:#332969}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:17px;align-items:start;padding-block-end:20px}
+.right,.left{display:grid;gap:13px;min-inline-size:0}
+.panel{border:1px solid var(--line);border-radius:13px;background:#fff;padding:13px}
+.section-title{margin-block-end:8px}
+.search label,.cash label{display:block;margin-block-end:4px}
+input,button{background:#fff;color:var(--ink);border:1px solid #9298b4;border-radius:7px;padding:7px 10px}
+button:hover{background:#edecfb}
+ul{list-style:none;margin:0;padding:0}
+.product-list{margin-block-start:8px}
+.product-list li,.basket li{border-block-start:1px solid var(--line);padding-block:7px}
+.product-list strong,.basket strong{display:block}
+.product-list li:last-child,.basket li:last-child{padding-block-end:0}
+.product-list button{min-block-size:36px}
+.product-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.money{padding:clamp(14px,3vw,25px);border-radius:15px;background:var(--navy);color:#fff}
+.money :focus-visible{outline-color:#ffd8a6}
+.money h2{color:#e4e1ff}
+.due{border-block-end:1px solid #7075a4;padding-block:8px 13px}
+.due strong{display:block;font-size:clamp(2.6rem,7vw,4.6rem);line-height:1.15;font-weight:850}
+.due small{font-size:1rem;font-weight:500}
+.cash{margin-block:13px}
+.cash input{color:#282b5a;font-weight:750;font-size:1.25rem;text-align:center}
+.change{padding:9px 12px;background:#e1f6e9;border-radius:8px;color:#164e3b;font-weight:700}
+.change bdi{font-size:1.4rem}
+.primary{inline-size:100%;margin-block-start:13px;background:#dcd6ff;border-color:#dcd6ff;color:#251b57;font-weight:800;min-block-size:48px}
+.primary:hover{background:#f0ecff}
+summary{font-weight:750}
+.note{padding-inline:3px}
+@media(max-width:735px){.layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:400px){.steps a{flex-wrap:wrap;font-size:.8rem;line-height:1.2}.steps .marker{inline-size:22px;block-size:22px}.hint{font-size:.78rem}}
+
+</style>
+</head>
+<body>
+<header><div class="frame top"><span class="brand">فلوري</span><p>أمينة الصندوق · مريم حسن</p></div></header>
+<main class="frame">
+  <div class="intro">
+    <h1>خطوات البيع</h1>
+    <nav aria-label="خطوات البيع">
+      <ol class="steps">
+        <li><a href="#guided-search"><span class="marker"><bdi dir="ltr">1</bdi></span> اختيار ومراجعة</a></li>
+        <li><a class="payment-link" href="#guided-cash"><span class="marker"><bdi dir="ltr">2</bdi></span> الدفع النقدي</a></li>
+        <li><a href="#guided-receipt"><span class="marker"><bdi dir="ltr">3</bdi></span> الإيصال</a></li>
+      </ol>
+    </nav>
+  </div>
+  <div class="layout">
+    <div class="right">
+      <section class="panel search" aria-labelledby="guided-product-title">
+        <h2 class="section-title" id="guided-product-title">اختيار الأصناف</h2>
+        <label for="guided-search">مسح باركود أو بحث</label><input id="guided-search" type="search" dir="auto" autocomplete="off" placeholder="اسم المنتج أو كود الصنف">
+        <ul class="product-list">
+          <li class="row"><div><strong>أحمر شفاه مطفي</strong><span class="hint">روز ترابي · <bdi dir="ltr">145.00</bdi> ج.م.</span></div><div class="product-actions"><span class="hint">متاح <bdi dir="ltr">12</bdi></span><button type="button" aria-label="إضافة أحمر شفاه مطفي">إضافة</button></div></li>
+          <li class="row"><div><strong>ماسكارا تكثيف</strong><span class="hint">أسود فاحم · <bdi dir="ltr">189.50</bdi> ج.م.</span></div><div class="product-actions"><span class="hint">متاح <bdi dir="ltr">8</bdi></span><button type="button" aria-label="إضافة ماسكارا تكثيف">إضافة</button></div></li>
+          <li class="row"><div><strong>مزيل مكياج ميسيلار</strong><span class="hint">بشرة حساسة · ١٠٠ مل · <bdi dir="ltr">95.00</bdi> ج.م.</span></div><div class="product-actions"><span class="hint">متاح <bdi dir="ltr">15</bdi></span><button type="button" aria-label="إضافة مزيل مكياج ميسيلار">إضافة</button></div></li>
+        </ul>
+      </section>
+      <section class="panel" aria-labelledby="guided-basket-title">
+        <div class="row section-title"><h2 id="guided-basket-title">مراجعة السلة</h2><span class="hint"><bdi dir="ltr">4</bdi> قطع</span></div>
+        <ul class="basket">
+          <li class="row"><div><strong>أحمر شفاه مطفي</strong><span class="hint"><bdi dir="ltr">2</bdi> × <bdi dir="ltr">145.00</bdi></span></div><strong><bdi dir="ltr">290.00</bdi> ج.م.</strong></li>
+          <li class="row"><div><strong>ماسكارا تكثيف</strong><span class="hint"><bdi dir="ltr">1</bdi> × <bdi dir="ltr">189.50</bdi></span></div><strong><bdi dir="ltr">189.50</bdi> ج.م.</strong></li>
+          <li class="row"><div><strong>مزيل مكياج ميسيلار</strong><span class="hint"><bdi dir="ltr">1</bdi> × <bdi dir="ltr">95.00</bdi></span></div><strong><bdi dir="ltr">95.00</bdi> ج.م.</strong></li>
+        </ul>
+      </section>
+    </div>
+    <div class="left">
+      <section class="money" aria-labelledby="guided-payment-title">
+        <h2 id="guided-payment-title">الدفع النقدي</h2>
+        <div class="due"><span>المبلغ المطلوب</span><strong><bdi dir="ltr">574.50</bdi> <small>ج.م.</small></strong></div>
+        <div class="cash"><label for="guided-cash">النقد المستلم بالجنيه المصري</label><input id="guided-cash" dir="ltr" inputmode="decimal" value="600.00"></div>
+        <div class="row change"><span>الباقي للعميل</span><strong><bdi dir="ltr">25.50</bdi> ج.م.</strong></div>
+        <button type="button" class="primary">حفظ البيع والإيصال</button>
+      </section>
+      <section class="panel" aria-labelledby="guided-receipt-title">
+        <h2 id="guided-receipt-title">الإيصال</h2>
+        <details><summary id="guided-receipt">استرجاع إيصال محفوظ</summary><div class="receipt-body">
+  <div><label for="reference">مرجع الإيصال</label><input id="reference" dir="ltr" value="FL-01046" spellcheck="false"></div>
+  <button type="button">بحث بالمرجع</button>
+  <div><strong>إيصال سابق · <bdi dir="ltr">FL-01046</bdi></strong><p>أحمر شفاه مطفي، روز ترابي · قطعة واحدة</p></div>
+  <dl><div><dt>الإجمالي</dt><dd><bdi dir="ltr">145.00</bdi> ج.م.</dd></div><div><dt>النقد المستلم</dt><dd><bdi dir="ltr">150.00</bdi> ج.م.</dd></div><div><dt>الباقي</dt><dd><bdi dir="ltr">5.00</bdi> ج.م.</dd></div></dl>
+  <div class="receipt-actions"><button type="button">إعادة طباعة الإيصال</button></div>
+  <p class="note">يمكن طباعة الإيصال المحفوظ لاحقًا عند توفر طابعة حرارية.</p>
+</div></details>
+      </section>
+      <p class="note">معاينة ثابتة لواجهة البيع. القيم المعروضة للتجربة البصرية فقط.</p>
+    </div>
+  </div>
+</main>
+</body>
+</html>

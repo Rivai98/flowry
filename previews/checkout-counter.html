@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>فلوري | منضدة البيع</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0}
+h1,h2,h3,p,dl,dd{margin:0}
+button,input,summary{font:inherit}
+button,summary{cursor:pointer}
+button,input{min-block-size:40px}
+input{inline-size:100%;min-inline-size:0}
+bdi,input[dir="ltr"]{font-variant-numeric:tabular-nums}
+a{color:inherit}
+:where(button,input,summary,a):focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+summary{min-block-size:44px;align-content:center}
+.receipt-body{display:grid;gap:.65rem;padding-block:0 .75rem}
+.receipt-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+.receipt-body label{display:block;margin-block-end:.25rem}
+.receipt-body dl div{display:flex;justify-content:space-between;gap:.5rem}
+.note{font-size:.8rem}
+
+:root{--ink:#102c2a;--muted:#465f59;--line:#cedbd6;--focus:#b05212;--green:#17654d}
+body{background:#e9efec;color:var(--ink);font:15px/1.55 Tahoma,"Segoe UI",sans-serif}
+bdi{font-family:Consolas,monospace}
+header{background:#112f2a;color:#fff;border-block-end:4px solid #8cdbad}
+.frame{max-inline-size:1450px;margin-inline:auto;padding-inline:clamp(12px,3vw,42px)}
+header .frame,.section-head,.row,.meta,.scan{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header .frame{min-block-size:72px;flex-wrap:wrap;padding-block:8px}
+.brand{font-size:1.1rem;font-weight:700;color:#a6edbf}
+h1{font-size:1.55rem}h2{font-size:1rem}h3{font-size:.94rem}
+.meta{flex-wrap:wrap}.meta small{color:#ccded4}
+main.frame{padding-block:18px}
+.scan{background:#f8fbf9;border:1px solid var(--line);padding:12px 15px;margin-block-end:14px;flex-wrap:wrap}
+.scan input{flex:1;min-inline-size:min(100%,240px);background:white}
+.jumps{display:flex;gap:12px;flex-wrap:wrap;font-size:.85rem}
+.grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:14px;align-items:start}
+.panel{background:#fafcfb;border:1px solid var(--line);min-inline-size:0}
+.section-head{background:#dbe7df;padding:10px 14px;flex-wrap:wrap}
+ul{list-style:none;margin:0;padding:0}
+.stock li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,8rem) auto;align-items:center;gap:12px;padding:8px 14px;border-block-end:1px solid var(--line)}
+.stock li:last-child{border:0}
+.product small,.muted,.note{color:var(--muted)}
+.product small{display:block}
+.stock strong{color:var(--green);display:block}
+.stock button{padding-inline:.7rem}
+table{inline-size:100%;border-collapse:collapse;text-align:start}
+caption{padding:8px 14px;text-align:start;color:var(--muted);font-size:.84rem}
+th,td{text-align:start;padding:8px 7px;border-block-end:1px solid var(--line)}
+th:first-child,td:first-child{padding-inline-start:14px}
+thead{background:#eff4f1}
+tbody th{font-size:.88rem;font-weight:500}
+.amounts{background:#e0efe6;padding:12px 14px;display:grid;gap:8px}
+.due bdi{font-size:2rem;font-weight:800}.change{font-weight:700;color:#104f3c}
+button,input{border:1px solid #92a9a0;border-radius:4px;padding:6px 10px;color:var(--ink);background:#fff}
+button:hover{background:#e5f0e8}
+.cash input{inline-size:8rem;max-inline-size:50%;text-align:center}
+.primary{background:#18513e;color:#fff;font-weight:700;inline-size:100%}
+.primary:hover{background:#123d30}
+details{padding-inline:14px;border-block-start:1px solid var(--line)}
+summary{font-weight:700}
+.note{margin-block-start:10px}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:420px){.scan input{flex-basis:100%}.stock li{grid-template-columns:minmax(0,1fr) auto auto;gap:7px;padding-inline:8px}.stock button{padding-inline:5px}th,td{padding-inline:5px}th:first-child,td:first-child{padding-inline-start:8px}}
+
+</style>
+</head>
+<body>
+<header><div class="frame"><div class="meta"><span class="brand">فلوري</span><h1>منضدة البيع</h1></div><div class="meta"><small>أمينة الصندوق · مريم حسن</small><span>بيع نقدي</span></div></div></header>
+<main class="frame">
+  <section class="scan" aria-label="البحث في الأصناف"><label for="scan">مسح باركود أو بحث</label><input id="scan" type="search" dir="auto" autocomplete="off" placeholder="اسم المنتج أو كود الصنف"><nav class="jumps" aria-label="انتقال داخل البيع"><a href="#cash">إلى النقد</a><a href="#receipts">إلى الإيصالات</a></nav></section>
+  <div class="grid">
+    <section class="panel" aria-labelledby="stock-title">
+      <div class="section-head"><h2 id="stock-title">الأصناف المتاحة</h2><span class="muted">السعر بالجنيه المصري</span></div>
+      <ul class="stock">
+        <li><div class="product"><h3>أحمر شفاه مطفي</h3><small>روز ترابي · <bdi dir="ltr">LIP-04</bdi></small></div><div><bdi dir="ltr">145.00</bdi><strong>متاح <bdi dir="ltr">12</bdi></strong></div><button type="button" aria-label="إضافة أحمر شفاه مطفي">إضافة</button></li>
+        <li><div class="product"><h3>ماسكارا تكثيف</h3><small>أسود فاحم · <bdi dir="ltr">MAS-01</bdi></small></div><div><bdi dir="ltr">189.50</bdi><strong>متاح <bdi dir="ltr">8</bdi></strong></div><button type="button" aria-label="إضافة ماسكارا تكثيف">إضافة</button></li>
+        <li><div class="product"><h3>مزيل مكياج ميسيلار</h3><small>بشرة حساسة · ١٠٠ مل · <bdi dir="ltr">MIC-10</bdi></small></div><div><bdi dir="ltr">95.00</bdi><strong>متاح <bdi dir="ltr">15</bdi></strong></div><button type="button" aria-label="إضافة مزيل مكياج ميسيلار">إضافة</button></li>
+        <li><div class="product"><h3>أحمر خدود بودرة</h3><small>خوخي ناعم · <bdi dir="ltr">BLH-02</bdi></small></div><div><bdi dir="ltr">165.00</bdi><strong>متاح <bdi dir="ltr">5</bdi></strong></div><button type="button" aria-label="إضافة أحمر خدود بودرة">إضافة</button></li>
+        <li><div class="product"><h3>قلم تحديد الحواجب</h3><small>بني داكن · <bdi dir="ltr">BRW-03</bdi></small></div><div><bdi dir="ltr">79.50</bdi><strong>متاح <bdi dir="ltr">9</bdi></strong></div><button type="button" aria-label="إضافة قلم تحديد الحواجب">إضافة</button></li>
+        <li><div class="product"><h3>سيروم ترطيب</h3><small>هيالورونيك · ٣٠ مل · <bdi dir="ltr">SER-30</bdi></small></div><div><bdi dir="ltr">210.00</bdi><strong>متاح <bdi dir="ltr">6</bdi></strong></div><button type="button" aria-label="إضافة سيروم ترطيب">إضافة</button></li>
+      </ul>
+    </section>
+    <section class="panel" aria-labelledby="cart-title">
+      <div class="section-head"><h2 id="cart-title">السلة الحالية</h2><strong><bdi dir="ltr">4</bdi> قطع</strong></div>
+      <table>
+        <caption>أسعار السلة بالجنيه المصري</caption>
+        <thead><tr><th scope="col">الصنف</th><th scope="col">الكمية</th><th scope="col">الوحدة</th><th scope="col">المجموع</th></tr></thead>
+        <tbody><tr><th scope="row">أحمر شفاه مطفي</th><td><bdi dir="ltr">2</bdi></td><td><bdi dir="ltr">145.00</bdi></td><td><bdi dir="ltr">290.00</bdi></td></tr><tr><th scope="row">ماسكارا تكثيف</th><td><bdi dir="ltr">1</bdi></td><td><bdi dir="ltr">189.50</bdi></td><td><bdi dir="ltr">189.50</bdi></td></tr><tr><th scope="row">مزيل مكياج ميسيلار</th><td><bdi dir="ltr">1</bdi></td><td><bdi dir="ltr">95.00</bdi></td><td><bdi dir="ltr">95.00</bdi></td></tr></tbody>
+      </table>
+      <div class="amounts">
+        <div class="row due"><strong>المطلوب</strong><span><bdi dir="ltr">574.50</bdi> ج.م.</span></div>
+        <div class="row cash"><label for="cash">النقد المستلم</label><input id="cash" dir="ltr" inputmode="decimal" value="600.00"></div>
+        <div class="row change"><span>الباقي للعميل</span><span><bdi dir="ltr">25.50</bdi> ج.م.</span></div>
+        <button type="button" class="primary">حفظ البيع والإيصال</button>
+      </div>
+      <details><summary id="receipts">استرجاع إيصال محفوظ</summary><div class="receipt-body">
+  <div><label for="reference">مرجع الإيصال</label><input id="reference" dir="ltr" value="FL-01046" spellcheck="false"></div>
+  <button type="button">بحث بالمرجع</button>
+  <div><strong>إيصال سابق · <bdi dir="ltr">FL-01046</bdi></strong><p>أحمر شفاه مطفي، روز ترابي · قطعة واحدة</p></div>
+  <dl><div><dt>الإجمالي</dt><dd><bdi dir="ltr">145.00</bdi> ج.م.</dd></div><div><dt>النقد المستلم</dt><dd><bdi dir="ltr">150.00</bdi> ج.م.</dd></div><div><dt>الباقي</dt><dd><bdi dir="ltr">5.00</bdi> ج.م.</dd></div></dl>
+  <div class="receipt-actions"><button type="button">إعادة طباعة الإيصال</button></div>
+  <p class="note">يمكن طباعة الإيصال المحفوظ لاحقًا عند توفر طابعة حرارية.</p>
+</div></details>
+    </section>
+  </div>
+  <p class="note">معاينة ثابتة لواجهة البيع. القيم المعروضة للتجربة البصرية فقط.</p>
+</main>
+</body>
+</html>
