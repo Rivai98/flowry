@@ -12,6 +12,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/006_grouped_products.sql"),
     include_str!("../migrations/007_store_identity.sql"),
     include_str!("../migrations/008_v1_schema.sql"),
+    include_str!("../migrations/009_purchases.sql"),
 ];
 
 const V8_SCHEMA_VERSION: usize = 8;
