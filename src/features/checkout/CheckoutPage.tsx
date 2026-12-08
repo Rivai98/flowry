@@ -196,12 +196,20 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
 
   function findReceipt(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy.current) return;
+    setReceipt(null);
     const id = parseReceiptQuery(readField(event.currentTarget, "saleId"));
     if (id === null) {
       setError("رقم الإيصال غير صحيح. اكتب رقم مثل 1 أو FL-00000001.");
       return;
     }
     void run(async () => { setReceipt(await checkoutApi.receipt(token, id)); });
+  }
+
+  function closeReceipts() {
+    if (busy.current) return;
+    setReceiptsOpen(false);
+    setError("");
   }
 
   function voidReceipt(event: FormEvent<HTMLFormElement>) {
@@ -318,11 +326,10 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
             </section>
           </div>
       )}
-      {receiptsOpen && <CheckoutTool title="الإيصالات" pending={pending}
-        onClose={() => { setReceiptsOpen(false); setError(""); }}>
+      {receiptsOpen && <CheckoutTool title="الإيصالات" pending={pending} onClose={closeReceipts}>
         {error && <p role="alert" className="message error">{error}</p>}
-        <form className="stack-form" aria-label="البحث عن إيصال" onSubmit={findReceipt}>
-          <label>رقم الإيصال<input name="saleId" type="text" inputMode="text" dir="ltr" required maxLength={24} placeholder="FL-00000001" /></label>
+        <form className="stack-form" aria-label="البحث عن إيصال" onSubmit={findReceipt} noValidate>
+          <label>رقم الإيصال<input name="saleId" type="text" inputMode="text" dir="ltr" required readOnly={pending} maxLength={24} placeholder="FL-00000001" /></label>
           <button className="button secondary" type="submit" disabled={pending}>
             <ReceiptText size={18} aria-hidden="true" /> عرض الإيصال
           </button>
@@ -360,18 +367,12 @@ function CheckoutTool({ title, pending, onClose, children }: {
     return () => element?.close();
   }, []);
 
-  function dismiss() {
-    if (pending) return;
-    dialog.current?.close();
-    onClose();
-  }
-
   return <dialog ref={dialog} className="editor" aria-labelledby="checkout-tool-title"
-    onCancel={(event) => { event.preventDefault(); dismiss(); }}>
+    onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <div className="editor-header">
       <h2 id="checkout-tool-title">{title}</h2>
       <button className="button icon-button" type="button" aria-label="إغلاق" disabled={pending}
-        onClick={dismiss}><X size={20} aria-hidden="true" /></button>
+        onClick={onClose}><X size={20} aria-hidden="true" /></button>
     </div>
     {children}
   </dialog>;
