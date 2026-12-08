@@ -412,4 +412,91 @@ mod tests {
         replace_with_recovery(&mut live, &candidate_v5, directory.path()).unwrap();
         assert_eq!(product_name(&live), "Lip Gloss");
     }
+
+    #[test]
+    fn v7_backup_migrates_and_restores_with_shifts_sales_voids_and_stock_movements() {
+        let directory = tempfile::tempdir().unwrap();
+        let v7_path = directory.path().join("v7-backup.sqlite3");
+        {
+            let v7_db = Connection::open(&v7_path).unwrap();
+            v7_db.pragma_update(None, "foreign_keys", true).unwrap();
+            for stmt in &crate::db::MIGRATIONS[..7] {
+                v7_db.execute_batch(stmt).unwrap();
+            }
+            v7_db.pragma_update(None, "user_version", 7).unwrap();
+            v7_db
+                .execute_batch(
+                    "INSERT INTO operators (id, username, password_hash, role) VALUES (1, 'owner', 'hash', 'owner');
+                     INSERT INTO products (id, name, brand) VALUES (1, 'Lip Gloss', 'Flora');
+                     INSERT INTO product_variants (id, product_id, label, sku, price_minor, stock_quantity)
+                     VALUES (1, 1, 'Pink', 'LG-01', 5000, 9);
+                     INSERT INTO shifts (id, opened_by, opening_float_minor) VALUES (3, 1, 1000);
+                     INSERT INTO sales (id, shift_id, operator_id, request_id, total_minor, tender_minor)
+                     VALUES (1, 3, 1, 'v7-sale-1', 5000, 5000);
+                     INSERT INTO sale_lines (sale_id, variant_id, description, quantity, unit_price_minor)
+                     VALUES (1, 1, 'Lip Gloss / Pink', 1, 5000);
+                     INSERT INTO sale_voids (sale_id, operator_id, reason)
+                     VALUES (1, 1, 'Returned');
+                     INSERT INTO stock_movements (id, variant_id, kind, quantity_delta, note, sale_id, operator_id)
+                     VALUES (1, 1, 'void', 1, 'Returned', 1, 1);",
+                )
+                .unwrap();
+        }
+
+        let mut live = crate::db::open(&directory.path().join("live.sqlite3")).unwrap();
+        let candidate = open_candidate(&v7_path, directory.path(), &live).unwrap();
+        replace_with_recovery(&mut live, &candidate, directory.path()).unwrap();
+
+        let version: i64 = live
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, crate::db::MIGRATIONS.len() as i64);
+
+        let (shift_float, sale_total, void_reason, movement_kind): (i64, i64, String, String) = live
+            .query_row(
+                "SELECT
+                    (SELECT opening_float_minor FROM shifts WHERE id = 3),
+                    (SELECT total_minor FROM sales WHERE id = 1),
+                    (SELECT reason FROM sale_voids WHERE sale_id = 1),
+                    (SELECT kind FROM stock_movements WHERE id = 1)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            (shift_float, sale_total, void_reason.as_str(), movement_kind.as_str()),
+            (1000, 5000, "Returned", "void")
+        );
+    }
+
+    #[test]
+    fn v7_backup_with_orphan_operator_is_rejected_without_touching_live() {
+        let directory = tempfile::tempdir().unwrap();
+        let orphan_v7 = directory.path().join("orphan-v7.sqlite3");
+        {
+            let v7_db = Connection::open(&orphan_v7).unwrap();
+            v7_db.pragma_update(None, "foreign_keys", true).unwrap();
+            for stmt in &crate::db::MIGRATIONS[..7] {
+                v7_db.execute_batch(stmt).unwrap();
+            }
+            v7_db.pragma_update(None, "user_version", 7).unwrap();
+            v7_db
+                .execute_batch(
+                    "INSERT INTO shifts (id, opened_by, opening_float_minor) VALUES (1, 999, 0);
+                     INSERT INTO sales (id, shift_id, operator_id, request_id, total_minor, tender_minor)
+                     VALUES (1, 1, 999, 'orphan-sale', 5000, 5000);",
+                )
+                .unwrap();
+        }
+
+        let live = crate::db::open(&directory.path().join("live.sqlite3")).unwrap();
+        live.execute("INSERT INTO products (id, name) VALUES (1, 'Rose')", [])
+            .unwrap();
+
+        assert!(matches!(
+            open_candidate(&orphan_v7, directory.path(), &live),
+            Err(BackupError::InvalidBackup)
+        ));
+        assert_eq!(product_name(&live), "Rose");
+    }
 }

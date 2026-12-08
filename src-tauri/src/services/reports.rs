@@ -88,9 +88,9 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let connection = crate::db::open(&directory.path().join("report.sqlite3")).unwrap();
         connection.execute_batch(
-            "INSERT INTO shifts (id, opened_by, opening_float_minor) VALUES (1, 1, 0);
-             INSERT INTO sales (id, shift_id, operator_id, request_id, total_minor, tender_minor, sold_at)
-             VALUES (1, 1, 1, 'request-1', 250, 250, '2026-11-23 12:00:00');
+            "INSERT INTO operators (id, username, password_hash, role) VALUES (1, 'owner', 'hash', 'owner');
+             INSERT INTO sales (id, operator_id, request_id, total_minor, tender_minor, sold_at)
+             VALUES (1, 1, 'request-1', 250, 250, '2026-11-23 12:00:00');
              INSERT INTO sale_voids (sale_id, operator_id, reason, voided_at)
              VALUES (1, 1, 'Returned', '2026-11-26 12:00:00');",
         ).unwrap();

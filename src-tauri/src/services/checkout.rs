@@ -140,10 +140,6 @@ fn authenticated_checkout<T>(
     operation(&mut connection, &operator)
 }
 
-// Existing databases require a shift foreign key on each sale. Reserve a
-// negative ID for direct sales so the legacy shift rows remain untouched.
-const DIRECT_SALE_GROUP: i64 = -1;
-
 fn complete_sale(
     connection: &mut Connection,
     operator: &Operator,
@@ -268,15 +264,9 @@ fn insert_sale(
     total_minor: i64,
 ) -> CheckoutResult<i64> {
     transaction.execute(
-        "INSERT INTO shifts (id, opened_by, opening_float_minor, closed_at)
-         VALUES (?1, ?2, 0, CURRENT_TIMESTAMP) ON CONFLICT(id) DO NOTHING",
-        params![DIRECT_SALE_GROUP, operator.id],
-    )?;
-    transaction.execute(
-        "INSERT INTO sales (shift_id, operator_id, request_id, total_minor, tender_minor)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO sales (operator_id, request_id, total_minor, tender_minor)
+         VALUES (?1, ?2, ?3, ?4)",
         params![
-            DIRECT_SALE_GROUP,
             operator.id,
             input.request_id,
             total_minor,
@@ -423,7 +413,9 @@ mod tests {
         let connection = crate::db::open(std::path::Path::new(":memory:")).unwrap();
         connection
             .execute_batch(
-                "INSERT INTO products (id, name) VALUES (1, 'Lipstick');
+                "INSERT INTO operators (id, username, password_hash, role)
+                 VALUES (1, 'owner', 'hash', 'owner'), (2, 'cashier', 'hash', 'cashier');
+             INSERT INTO products (id, name) VALUES (1, 'Lipstick');
              INSERT INTO product_variants (id, product_id, label, sku, price_minor, stock_quantity)
              VALUES (1, 1, 'Rose', 'ROSE', 10000, 3), (2, 1, 'Plum', 'PLUM', 5000, 0);",
             )
@@ -504,8 +496,8 @@ mod tests {
             .execute_batch(
                 "INSERT INTO shifts (id, opened_by, opening_float_minor)
                  VALUES (1, 2, 10000);
-                 INSERT INTO sales (id, shift_id, operator_id, request_id, total_minor, tender_minor)
-                 VALUES (1, 1, 2, 'legacy-sale', 10000, 10000);
+                 INSERT INTO sales (id, operator_id, request_id, total_minor, tender_minor)
+                 VALUES (1, 2, 'legacy-sale', 10000, 10000);
                  INSERT INTO sale_lines (sale_id, variant_id, description, quantity, unit_price_minor)
                  VALUES (1, 1, 'Original description', 1, 10000);
                  UPDATE product_variants SET stock_quantity = 2 WHERE id = 1;",

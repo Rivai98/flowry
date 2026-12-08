@@ -1207,6 +1207,7 @@ mod tests {
     #[test]
     fn inventory_balance_and_ledger_commit_together() {
         let mut database = crate::db::open(Path::new(":memory:")).unwrap();
+        add_owner(&database);
         let variant = create(
             &mut database,
             CreateItem {
