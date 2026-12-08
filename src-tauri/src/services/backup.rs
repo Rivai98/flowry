@@ -1,5 +1,5 @@
 use super::auth::{AuthError, Sessions};
-use super::licensing::ensure_active;
+use super::guard::{self, GuardError};
 use crate::db::Database;
 use rusqlite::{
     Connection, OpenFlags,
@@ -24,6 +24,17 @@ pub(crate) enum BackupError {
     LicenseRequired,
     Auth(AuthError),
     Storage,
+}
+
+impl From<GuardError> for BackupError {
+    fn from(error: GuardError) -> Self {
+        match error {
+            GuardError::LicenseRequired => Self::LicenseRequired,
+            GuardError::Unauthorized => Self::Auth(AuthError::Unauthorized),
+            GuardError::OwnerRequired => Self::Auth(AuthError::OwnerRequired),
+            GuardError::Storage => Self::Storage,
+        }
+    }
 }
 
 impl From<AuthError> for BackupError {
@@ -60,10 +71,10 @@ pub(crate) fn backup_create(
     token: String,
     path: PathBuf,
 ) -> Result<PathBuf, BackupError> {
-    ensure_active(&app).map_err(|_| BackupError::LicenseRequired)?;
+    guard::require_license(&app)?;
     let directory = parent_directory(&path)?;
     let live = database.lock().map_err(|_| BackupError::Storage)?;
-    sessions.require_owner(&token)?;
+    guard::require_owner(&sessions, &token)?;
     export_snapshot(&live, &path, directory)?;
     Ok(path)
 }
@@ -77,13 +88,13 @@ pub(crate) fn backup_restore(
     path: PathBuf,
     confirmed: bool,
 ) -> Result<RestoreReceipt, BackupError> {
-    ensure_active(&app).map_err(|_| BackupError::LicenseRequired)?;
+    guard::require_license(&app)?;
     if !confirmed {
         return Err(BackupError::ConfirmationRequired);
     }
     parent_directory(&path)?;
     let mut live = database.lock().map_err(|_| BackupError::Storage)?;
-    sessions.require_owner(&token)?;
+    guard::require_owner(&sessions, &token)?;
     let app_data = app
         .path()
         .app_data_dir()

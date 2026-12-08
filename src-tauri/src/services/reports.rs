@@ -1,5 +1,5 @@
 use super::auth::{AuthError, Sessions};
-use super::licensing::ensure_active;
+use super::guard::{self, GuardError};
 use crate::db::Database;
 use rusqlite::Connection;
 use serde::Serialize;
@@ -23,6 +23,17 @@ pub(crate) enum ReportError {
     Storage,
 }
 
+impl From<GuardError> for ReportError {
+    fn from(error: GuardError) -> Self {
+        match error {
+            GuardError::LicenseRequired => Self::LicenseRequired,
+            GuardError::Unauthorized => Self::Auth(AuthError::Unauthorized),
+            GuardError::OwnerRequired => Self::Auth(AuthError::OwnerRequired),
+            GuardError::Storage => Self::Storage,
+        }
+    }
+}
+
 #[tauri::command]
 pub(crate) fn reports_daily(
     app: AppHandle,
@@ -31,9 +42,9 @@ pub(crate) fn reports_daily(
     token: String,
     local_date: String,
 ) -> Result<DailyReport, ReportError> {
-    ensure_active(&app).map_err(|_| ReportError::LicenseRequired)?;
+    guard::require_license(&app)?;
     let connection = database.lock().map_err(|_| ReportError::Storage)?;
-    sessions.require_owner(&token).map_err(ReportError::Auth)?;
+    guard::require_owner(&sessions, &token)?;
     daily_report(&connection, local_date)
 }
 

@@ -5,7 +5,7 @@ use serde::Serialize;
 use std::{fmt::Write, sync::Mutex};
 use tauri::{AppHandle, State};
 
-use super::licensing::ensure_active;
+use super::guard::{self, GuardError};
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -29,6 +29,14 @@ struct ActiveSession {
 pub(crate) struct Sessions(Mutex<Option<ActiveSession>>);
 
 impl Sessions {
+    #[cfg(test)]
+    pub(crate) fn for_test(token: &str, operator: Operator) -> Self {
+        Self(Mutex::new(Some(ActiveSession {
+            token: token.to_owned(),
+            operator,
+        })))
+    }
+
     pub(crate) fn operator(&self, token: &str) -> Result<Operator, AuthError> {
         let session = self.0.lock().map_err(|_| AuthError::Storage)?;
         session
@@ -36,14 +44,6 @@ impl Sessions {
             .filter(|active| active.token == token)
             .map(|active| active.operator)
             .ok_or(AuthError::Unauthorized)
-    }
-
-    pub(crate) fn require_owner(&self, token: &str) -> Result<(), AuthError> {
-        if matches!(self.operator(token)?.role, Role::Owner) {
-            Ok(())
-        } else {
-            Err(AuthError::OwnerRequired)
-        }
     }
 
     pub(crate) fn end_after_restore<T, E>(
@@ -82,6 +82,17 @@ pub(crate) enum AuthError {
     Storage,
 }
 
+impl From<GuardError> for AuthError {
+    fn from(error: GuardError) -> Self {
+        match error {
+            GuardError::LicenseRequired => Self::LicenseRequired,
+            GuardError::Unauthorized => Self::Unauthorized,
+            GuardError::OwnerRequired => Self::OwnerRequired,
+            GuardError::Storage => Self::Storage,
+        }
+    }
+}
+
 impl From<rusqlite::Error> for AuthError {
     fn from(error: rusqlite::Error) -> Self {
         eprintln!("Authentication database operation failed: {error}");
@@ -98,7 +109,7 @@ pub(crate) struct Login {
 
 #[tauri::command]
 pub(crate) fn auth_needs_setup(app: AppHandle, db: State<'_, Database>) -> Result<bool, AuthError> {
-    require_license(&app)?;
+    guard::require_license(&app)?;
     let connection = db.lock().map_err(|_| AuthError::Storage)?;
     Ok(!owner_exists(&connection)?)
 }
@@ -111,7 +122,7 @@ pub(crate) fn auth_setup(
     password: String,
     shop_name: Option<String>,
 ) -> Result<(), AuthError> {
-    require_license(&app)?;
+    guard::require_license(&app)?;
     let username = username.trim();
     let hash = credential_hash(username, &password)?;
     let mut connection = db.lock().map_err(|_| AuthError::Storage)?;
@@ -140,7 +151,7 @@ pub(crate) fn auth_login(
     username: String,
     password: String,
 ) -> Result<Login, AuthError> {
-    require_license(&app)?;
+    guard::require_license(&app)?;
     if password.len() > 1024 {
         return Err(AuthError::InvalidCredentials);
     }
@@ -169,8 +180,8 @@ pub(crate) fn store_get_name(
     sessions: State<'_, Sessions>,
     token: String,
 ) -> Result<String, AuthError> {
-    require_license(&app)?;
-    sessions.operator(&token)?;
+    guard::require_license(&app)?;
+    guard::require_session(&sessions, &token)?;
     let connection = db.lock().map_err(|_| AuthError::Storage)?;
     Ok(connection.query_row(
         "SELECT setting_value FROM store_settings WHERE setting_key = 'shop_name'",
@@ -187,8 +198,8 @@ pub(crate) fn store_set_name(
     token: String,
     shop_name: String,
 ) -> Result<String, AuthError> {
-    require_license(&app)?;
-    sessions.require_owner(&token)?;
+    guard::require_license(&app)?;
+    guard::require_owner(&sessions, &token)?;
     let shop_name = validated_shop_name(shop_name)?;
     let shop_name = if shop_name.is_empty() { "Flowery" } else { shop_name.as_str() };
     let connection = db.lock().map_err(|_| AuthError::Storage)?;
@@ -225,11 +236,11 @@ pub(crate) fn auth_create_cashier(
     username: String,
     password: String,
 ) -> Result<(), AuthError> {
-    require_license(&app)?;
+    guard::require_license(&app)?;
     let username = username.trim();
     let hash = credential_hash(username, &password)?;
     let connection = db.lock().map_err(|_| AuthError::Storage)?;
-    sessions.require_owner(&token)?;
+    guard::require_owner(&sessions, &token)?;
     let inserted = connection.execute(
         "INSERT INTO operators (username, password_hash, role) VALUES (?1, ?2, 'cashier')
          ON CONFLICT(username) DO NOTHING",
@@ -295,8 +306,4 @@ fn session_token() -> Result<String, AuthError> {
         write!(token, "{byte:02x}").map_err(|_| AuthError::Storage)?;
     }
     Ok(token)
-}
-
-fn require_license(app: &AppHandle) -> Result<(), AuthError> {
-    ensure_active(app).map_err(|_| AuthError::LicenseRequired)
 }

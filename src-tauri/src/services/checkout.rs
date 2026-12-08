@@ -1,5 +1,5 @@
 use super::auth::{Operator, Role, Sessions};
-use super::licensing::ensure_active;
+use super::guard::{self, GuardError};
 use crate::db::Database;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,17 @@ pub enum CheckoutError {
     Unauthorized,
     LicenseRequired,
     Storage,
+}
+
+impl From<GuardError> for CheckoutError {
+    fn from(error: GuardError) -> Self {
+        match error {
+            GuardError::LicenseRequired => Self::LicenseRequired,
+            GuardError::Unauthorized => Self::Unauthorized,
+            GuardError::OwnerRequired => Self::OwnerRequired,
+            GuardError::Storage => Self::Storage,
+        }
+    }
 }
 
 impl From<rusqlite::Error> for CheckoutError {
@@ -123,11 +134,9 @@ fn authenticated_checkout<T>(
     token: &str,
     operation: impl FnOnce(&mut Connection, &Operator) -> CheckoutResult<T>,
 ) -> CheckoutResult<T> {
-    ensure_active(app).map_err(|_| CheckoutError::LicenseRequired)?;
+    guard::require_license(app)?;
     let mut connection = db.lock().map_err(|_| CheckoutError::Storage)?;
-    let operator = sessions
-        .operator(token)
-        .map_err(|_| CheckoutError::Unauthorized)?;
+    let operator = guard::require_session(sessions, token)?;
     operation(&mut connection, &operator)
 }
 
