@@ -835,7 +835,64 @@ mod tests {
             Err(PurchaseError::InvalidInput)
         );
 
-        // Overflow on quantity * cost_minor -> InvalidInput
+        // Single line MAX_AMOUNT * MAX_AMOUNT fits in i64, so on variant 1 (stock 2) it hits StockLimit
+        assert_eq!(
+            receive_invoice(
+                &mut conn,
+                &owner(),
+                PurchaseInvoiceInput {
+                    request_id: "req-single-max-stock-limit".to_string(),
+                    supplier_id: supplier.id,
+                    invoice_ref: "INV-201A".to_string(),
+                    lines: vec![PurchaseInvoiceLineInput {
+                        variant_id: 1,
+                        quantity: MAX_AMOUNT,
+                        cost_minor: MAX_AMOUNT,
+                    }],
+                },
+            ),
+            Err(PurchaseError::StockLimit)
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT stock_quantity FROM product_variants WHERE id = 1",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            2
+        );
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM purchase_invoices", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM stock_movements", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+
+        // Truly overflowing invoice total across 10 valid distinct lines -> InvalidInput
+        conn.execute_batch(
+            "INSERT INTO product_variants (id, product_id, label, sku, price_minor, stock_quantity) VALUES
+                 (3, 1, 'v3', 'RS-03', 1000, 0),
+                 (4, 1, 'v4', 'RS-04', 1000, 0),
+                 (5, 1, 'v5', 'RS-05', 1000, 0),
+                 (6, 1, 'v6', 'RS-06', 1000, 0),
+                 (7, 1, 'v7', 'RS-07', 1000, 0),
+                 (8, 1, 'v8', 'RS-08', 1000, 0),
+                 (9, 1, 'v9', 'RS-09', 1000, 0),
+                 (10, 1, 'v10', 'RS-10', 1000, 0);",
+        )
+        .unwrap();
+        let overflow_lines = (1..=10)
+            .map(|variant_id| PurchaseInvoiceLineInput {
+                variant_id,
+                quantity: MAX_AMOUNT,
+                cost_minor: MAX_AMOUNT,
+            })
+            .collect();
         assert_eq!(
             receive_invoice(
                 &mut conn,
@@ -844,16 +901,47 @@ mod tests {
                     request_id: "req-overflow".to_string(),
                     supplier_id: supplier.id,
                     invoice_ref: "INV-201".to_string(),
-                    lines: vec![
-                        PurchaseInvoiceLineInput {
-                            variant_id: 1,
-                            quantity: MAX_AMOUNT,
-                            cost_minor: MAX_AMOUNT,
-                        },
-                    ],
+                    lines: overflow_lines,
                 },
             ),
             Err(PurchaseError::InvalidInput)
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT stock_quantity FROM product_variants WHERE id = 1",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            2
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT stock_quantity FROM product_variants WHERE id = 2",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            4
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COALESCE(SUM(stock_quantity), 0) FROM product_variants WHERE id BETWEEN 3 AND 10",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            0
+        );
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM purchase_invoices", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM stock_movements", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            0
         );
 
         // Second line archived -> ArchivedVariant, first line must NOT write stock
