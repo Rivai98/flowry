@@ -7,12 +7,14 @@ use tauri::{AppHandle, State};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct DailyReport {
+pub(crate) struct DailySalesTotals {
     local_date: String,
     gross_minor: i64,
     refund_minor: i64,
     net_minor: i64,
 }
+
+pub(crate) type DailyReport = DailySalesTotals;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -34,10 +36,13 @@ pub(crate) fn reports_daily(
     ensure_active(&app).map_err(|_| ReportError::LicenseRequired)?;
     let connection = database.lock().map_err(|_| ReportError::Storage)?;
     sessions.require_owner(&token).map_err(ReportError::Auth)?;
-    daily_report(&connection, local_date)
+    daily_sales_totals(&connection, local_date)
 }
 
-fn daily_report(connection: &Connection, local_date: String) -> Result<DailyReport, ReportError> {
+pub(crate) fn daily_sales_totals(
+    connection: &Connection,
+    local_date: String,
+) -> Result<DailySalesTotals, ReportError> {
     let canonical: bool = connection
         .query_row(
             "SELECT COALESCE(date(?1, '+0 days') = ?1, 0)",
@@ -96,8 +101,8 @@ mod tests {
             )
             .unwrap();
 
-        let older = daily_report(&connection, sale_day).unwrap();
-        let latest = daily_report(&connection, refund_day).unwrap();
+        let older = daily_sales_totals(&connection, sale_day).unwrap();
+        let latest = daily_sales_totals(&connection, refund_day).unwrap();
         assert_eq!(
             (older.gross_minor, older.refund_minor, older.net_minor),
             (250, 0, 250)
@@ -106,5 +111,26 @@ mod tests {
             (latest.gross_minor, latest.refund_minor, latest.net_minor),
             (0, 250, -250)
         );
+    }
+
+    #[test]
+    fn empty_date_has_zero_totals() {
+        let directory = tempfile::tempdir().unwrap();
+        let connection = crate::db::open(&directory.path().join("report.sqlite3")).unwrap();
+
+        let report = daily_sales_totals(&connection, "2026-11-23".into()).unwrap();
+
+        assert_eq!((report.gross_minor, report.refund_minor, report.net_minor), (0, 0, 0));
+    }
+
+    #[test]
+    fn invalid_date_is_rejected() {
+        let directory = tempfile::tempdir().unwrap();
+        let connection = crate::db::open(&directory.path().join("report.sqlite3")).unwrap();
+
+        assert!(matches!(
+            daily_sales_totals(&connection, "2026-02-30".into()),
+            Err(ReportError::InvalidDate)
+        ));
     }
 }
