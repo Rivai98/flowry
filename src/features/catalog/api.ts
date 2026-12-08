@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type CatalogItem = {
   id: number;
+  productId?: number;
   name: string;
   brand: string;
   label: string;
@@ -90,6 +91,7 @@ export type StockMovement = {
 };
 
 export const catalogApi = {
+  // Passing false limits the response to bundled thumbnails.
   list: (token: string, includeImages = true) => invoke<CatalogItem[]>("catalog_list", { token, includeImages }),
   update: (token: string, change: CatalogChange) => invoke<CatalogItem>("catalog_update", { token, change }),
   receive: (token: string, receipt: StockReceipt) => invoke<CatalogItem>("stock_receive", { token, receipt }),
@@ -98,8 +100,8 @@ export const catalogApi = {
     invoke<StockMovement[]>("stock_history", { token, variantId, beforeId }),
   products: (token: string, search: string, offset: number, limit = 50, includeArchived = false) =>
     invoke<ProductSummary[]>("catalog_products", { token, search, offset, limit, includeArchived }),
-  resolveCode: (token: string, code: string) =>
-    invoke<ExactCodeResolution>("catalog_resolve_code", { token, code }),
+  resolveCode: (token: string, code: string, includeImages = true) =>
+    invoke<ExactCodeResolution>("catalog_resolve_code", { token, code, includeImages }),
   productDetail: (token: string, productId: number) =>
     invoke<ProductDetail>("catalog_product_detail", { token, productId }),
   suggestSkus: (token: string, count: number) =>

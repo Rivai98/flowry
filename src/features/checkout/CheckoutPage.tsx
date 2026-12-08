@@ -1,11 +1,14 @@
+import { ScrollArea } from "../../shared/ScrollArea";
 import { Banknote, Minus, Plus, ReceiptText, Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent, KeyboardEvent, ReactNode } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
 import { formatMoney, formatQuantity, moneyInMinorUnits, moneyPattern } from "../../shared/format";
 import { catalogApi, catalogError } from "../catalog/api";
 import type { CatalogItem } from "../catalog/api";
+import { VariantThumbnail } from "../catalog/CatalogImages";
 import { checkoutApi, checkoutError } from "./api";
 import type { Receipt } from "./api";
+import { ReceiptsDialog } from "./ReceiptsDialog";
 
 type DraftLine = { item: CatalogItem; quantity: number; correctionLimit: number | null };
 type Cart = Record<number, DraftLine>;
@@ -16,17 +19,6 @@ function refreshLine(line: DraftLine, item?: CatalogItem): DraftLine {
   // Keep a required correction until the operator resolves it.
   const limit = Math.min(available, line.correctionLimit ?? available);
   return { ...line, item: item ?? line.item, correctionLimit: line.quantity > limit ? limit : null };
-}
-
-function readField(form: HTMLFormElement, name: string) {
-  return String(new FormData(form).get(name) ?? "").trim();
-}
-
-function parseReceiptQuery(raw: string): number | null {
-  const match = /^(?:FL-)?0*([1-9][0-9]*)$/i.exec(raw.trim());
-  if (!match) return null;
-  const id = Number(match[1]);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
@@ -43,12 +35,10 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
   const [scanNotice, setScanNotice] = useState("");
   const [tender, setTender] = useState("");
   const [saleError, setSaleError] = useState("");
-  const [receiptError, setReceiptError] = useState("");
   const [reload, setReload] = useState(0);
   const [pending, setPending] = useState(false);
-  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [receiptSession, setReceiptSession] = useState<{ initialReceipt: Receipt | null } | null>(null);
   const [lastSale, setLastSale] = useState<Receipt | null>(null);
-  const [receiptsOpen, setReceiptsOpen] = useState(false);
   const [pendingScans, setPendingScans] = useState(0);
   const busy = useRef(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -60,6 +50,10 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
   activeRef.current = active;
   tokenRef.current = token;
   const attempt = useRef<{ signature: string; requestId: string } | null>(null);
+
+  useLayoutEffect(() => {
+    setReceiptSession(null);
+  }, [active, token]);
 
   // Invalidate the previous catalog before the reactivated screen can accept input.
   useLayoutEffect(() => {
@@ -94,8 +88,8 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
 
   const catalogReady = active && catalog.status === "ready";
   useEffect(() => {
-    if (catalogReady && !receiptsOpen) searchInputRef.current?.focus();
-  }, [catalogReady, receiptsOpen]);
+    if (catalogReady && !receiptSession) searchInputRef.current?.focus();
+  }, [catalogReady, receiptSession]);
 
   const cartItems = Object.values(cart);
   const hasInvalidLine = cartItems.some((line) => line.correctionLimit !== null);
@@ -106,16 +100,23 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
   const search = query.trim().toLocaleLowerCase("ar-EG");
   const matches = items.filter((item) => [item.name, item.brand, item.label, item.sku, item.barcode]
     .some((value) => value?.toLocaleLowerCase("ar-EG").includes(search)));
+  const productGroups = Array.from(matches.reduce((groups, item) => {
+    const key = item.productId != null && item.productId > 0 ? `product:${item.productId}` : `variant:${item.id}`;
+    const group = groups.get(key) ?? { key, name: item.name, brand: item.brand, imageType: item.imageType, imageData: item.imageData, items: [] as CatalogItem[] };
+    group.items.push(item);
+    groups.set(key, group);
+    return groups;
+  }, new Map<string, { key: string; name: string; brand: string; imageType?: CatalogItem["imageType"]; imageData?: string | null; items: CatalogItem[] }>()).values());
 
-  async function run(operation: () => Promise<void>, onError: (message: string) => void) {
+  async function runSale(operation: () => Promise<void>) {
     if (busy.current) return;
     busy.current = true;
     setPending(true);
-    onError("");
+    setSaleError("");
     try {
       await operation();
     } catch (failure) {
-      onError(checkoutError(failure));
+      setSaleError(checkoutError(failure));
     } finally {
       busy.current = false;
       setPending(false);
@@ -150,7 +151,7 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
     const scanToken = token;
     pendingScansRef.current += 1;
     setPendingScans(pendingScansRef.current);
-    void catalogApi.resolveCode(scanToken, code).then((result) => {
+    void catalogApi.resolveCode(scanToken, code, false).then((result) => {
       if (!activeRef.current || tokenRef.current !== scanToken || generation !== scanGeneration.current) return;
       const clearHandledCode = () => setQuery((current) => current.trim() === code ? "" : current);
       if (result.status === "missing") {
@@ -209,7 +210,7 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
     const lines = cartItems.map(({ item, quantity }) => ({ variantId: item.id, quantity }))
       .sort((left, right) => left.variantId - right.variantId);
     const signature = JSON.stringify({ tenderMinor, lines });
-    void run(async () => {
+    void runSale(async () => {
       if (attempt.current?.signature !== signature) {
         attempt.current = { signature, requestId: crypto.randomUUID() };
       }
@@ -221,44 +222,24 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
           throw failure;
         });
       attempt.current = null;
-      setReceipt(sold);
       setLastSale(sold);
       cartRef.current = {};
       setCart({});
       setTender("");
       setReload((value) => value + 1);
-    }, setSaleError);
+    });
   }
 
-  function findReceipt(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const id = parseReceiptQuery(readField(event.currentTarget, "saleId"));
-    if (id === null) {
-      setReceiptError("رقم الإيصال غير صحيح. اكتب رقم مثل 1 أو FL-00000001.");
-      return;
-    }
-    void run(async () => { setReceipt(await checkoutApi.receipt(token, id)); }, setReceiptError);
-  }
-
-  function voidReceipt(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!receipt) return;
-    const reason = readField(event.currentTarget, "reason");
-    void run(async () => {
-      setReceipt(await checkoutApi.voidSale(token, receipt.saleId, reason));
-      setLastSale((previous) => previous?.saleId === receipt.saleId ? null : previous);
-      setReload((value) => value + 1);
-    }, setReceiptError);
+  function handleVoided(receipt: Receipt) {
+    setLastSale((previous) => previous?.saleId === receipt.saleId ? null : previous);
+    setReload((value) => value + 1);
   }
 
   return (
     <main id="sales" className="workspace">
       <section className="page-heading">
         <div><h1>البيع</h1><p>اختار الصنف وراجع السلة قبل التحصيل</p></div>
-        <button className="button secondary" type="button" disabled={pending} onClick={() => {
-          setReceiptError("");
-          setReceiptsOpen(true);
-        }}><ReceiptText size={18} aria-hidden="true" /> الإيصالات</button>
+        <button className="button secondary" type="button" disabled={pending} onClick={() => setReceiptSession({ initialReceipt: null })}><ReceiptText size={18} aria-hidden="true" /> الإيصالات</button>
       </section>
       {saleError && <p role="alert" className="message error">{saleError}</p>}
       {catalog.status === "loading" && <p role="status">جاري تحميل الأصناف…</p>}
@@ -269,11 +250,7 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
       {lastSale && <div className="message success sale-status">
         <p role="status">تم تسجيل البيع <bdi>{lastSale.reference}</bdi> · الإجمالي {formatMoney(lastSale.totalMinor)} · المدفوع {formatMoney(lastSale.tenderMinor)} · الباقي {formatMoney(lastSale.changeMinor)}</p>
         <div className="sale-status-actions">
-          <button className="button quiet" type="button" disabled={pending} onClick={() => {
-            setReceiptError("");
-            setReceipt(lastSale);
-            setReceiptsOpen(true);
-          }}>عرض الإيصال</button>
+          <button className="button quiet" type="button" disabled={pending} onClick={() => setReceiptSession({ initialReceipt: lastSale })}>عرض الإيصال</button>
           <button className="button quiet" type="button" disabled={pending} onClick={() => {
             setLastSale(null);
             searchInputRef.current?.focus();
@@ -282,7 +259,7 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
       </div>}
       <div className="checkout-grid">
         {catalogReady && <section className="section-card">
-          <h2>الأصناف</h2>
+          <h2 id="checkout-items-title">الأصناف</h2>
           <div className="checkout-toolbar">
             <search className="catalog-search checkout-search">
               <Search size={18} aria-hidden="true" />
@@ -300,48 +277,74 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
                 ? <button type="button" className="button secondary" onClick={onNavigateInventory}>إضافة صنف من المخزون</button>
                 : <p className="muted">اطلب من صاحب المحل إضافة الأصناف أولًا.</p>}
             </div>
-          ) : matches.length === 0 ? <p className="muted">مفيش أصناف مطابقة.</p> : <ul className="checkout-list">
-            {matches.map((item) => {
-              const outOfStock = item.stockQuantity <= 0;
-              return (
-              <li key={item.id} className={outOfStock ? "is-out-of-stock" : undefined}>
-                <div>
-                  <strong><bdi>{item.name}</bdi>{item.label && <> · <bdi>{item.label}</bdi></>}</strong>
-                  <small><bdi>{item.sku}</bdi> · {formatMoney(item.priceMinor)} · {outOfStock ? <span className="stock-empty-badge">نفد المخزون</span> : <>المتاح {formatQuantity(item.stockQuantity)}</>}</small>
-                </div>
-                <button type="button" className="button secondary" aria-label={`إضافة ${item.name} للسلة`}
-                  disabled={pending || cart[item.id]?.correctionLimit != null || (cart[item.id]?.quantity ?? 0) >= item.stockQuantity} onClick={() => changeQuantity(item, 1)}>
-                  <Plus size={17} aria-hidden="true" /> إضافة
-                </button>
-              </li>
-              );
-            })}
-          </ul>}
+          ) : matches.length === 0 ? <p className="muted">مفيش أصناف مطابقة.</p> : <ScrollArea className="checkout-products" role="region" aria-labelledby="checkout-items-title">
+            {productGroups.map((group) => (
+              <section className="checkout-product-group" key={group.key} aria-label={group.name}>
+                <header className="checkout-product-heading">
+                  <VariantThumbnail imageType={group.imageType} imageData={group.imageData} lazy />
+                  <h3><bdi>{group.name}</bdi></h3>
+                  {group.brand && <small><bdi>{group.brand}</bdi></small>}
+                </header>
+                <ul className="checkout-list">
+                  {group.items.map((item) => {
+                    const availableQuantity = item.stockQuantity - (cart[item.id]?.quantity ?? 0);
+                    const outOfStock = availableQuantity <= 0;
+                    return (
+                      <li key={item.id} className={outOfStock ? "checkout-variant-row is-out-of-stock" : "checkout-variant-row"}>
+                        <div className="checkout-item">
+                          <div>
+                            <strong>{item.label ? <bdi>{item.label}</bdi> : <bdi>{item.name}</bdi>}</strong>
+                            <small className="checkout-variant-meta">
+                              <bdi className="checkout-variant-sku">{item.sku}</bdi>
+                              <span aria-hidden="true">·</span>
+                              {outOfStock ? <span className="stock-empty-badge">نفد المخزون</span> : <span className="checkout-variant-stock">المتاح {formatQuantity(availableQuantity)}</span>}
+                            </small>
+                          </div>
+                        </div>
+                        <div className="checkout-variant-actions">
+                          <strong className="checkout-variant-price"><bdi>{formatMoney(item.priceMinor)}</bdi></strong>
+                          <button type="button" className="button secondary" aria-label={`إضافة ${item.name}${item.label ? ` ${item.label}` : ""} للسلة`}
+                            disabled={pending || cart[item.id]?.correctionLimit != null || (cart[item.id]?.quantity ?? 0) >= item.stockQuantity} onClick={() => changeQuantity(item, 1)}>
+                            <Plus size={17} aria-hidden="true" /> إضافة
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </ScrollArea>}
         </section>}
         <section className="section-card sale-cart">
           <h2 id="cart-title">سلة البيع</h2>
-          {cartItems.length === 0 ? <p className="muted">ضيف صنف عشان تبدأ البيع.</p> : <ul className="checkout-list">
+          {cartItems.length === 0 ? <p className="muted">ضيف صنف عشان تبدأ البيع.</p> : <ScrollArea as="ul" className="checkout-list" aria-labelledby="cart-title">
             {cartItems.map(({ item, quantity, correctionLimit }) => (
-              <li key={item.id}>
-                <div>
-                  <strong><bdi>{item.name}</bdi>{item.label && <> · <bdi>{item.label}</bdi></>}</strong>
-                  <small><bdi>{item.sku}</bdi>{catalogReady && correctionLimit !== 0 && <> · {formatMoney(item.priceMinor * quantity)}</>}</small>
-                  {correctionLimit !== null && <small className="message error">
-                    {correctionLimit === 0 ? "الصنف غير متاح للبيع. احذفه من السلة." : <>قلّل الكمية إلى {formatQuantity(correctionLimit)} أو احذف الصنف.</>}
-                  </small>}
+              <li key={item.id} className="cart-line">
+                <div className="cart-line-heading">
+                  <div>
+                    <strong><bdi>{item.name}</bdi>{item.label && <> · <bdi>{item.label}</bdi></>}</strong>
+                    <small><bdi>{item.sku}</bdi></small>
+                    {correctionLimit !== null && <small className="message error">
+                      {correctionLimit === 0 ? "الصنف غير متاح للبيع. احذفه من السلة." : <>قلّل الكمية إلى {formatQuantity(correctionLimit)} أو احذف الصنف.</>}
+                    </small>}
+                  </div>
                 </div>
-                <div className="quantity-controls">
-                  <button type="button" className="button secondary icon-button" aria-label={`تقليل كمية ${item.name}`}
-                    onClick={() => changeQuantity(item, -1)} disabled={pending}><Minus size={16} /></button>
-                  <span>{formatQuantity(quantity)}</span>
-                  <button type="button" className="button secondary icon-button" aria-label={`زيادة كمية ${item.name}`}
-                    onClick={() => changeQuantity(item, 1)} disabled={!catalogReady || pending || correctionLimit !== null || quantity >= item.stockQuantity}><Plus size={16} /></button>
-                  {correctionLimit !== null && <button type="button" className="button secondary icon-button"
-                    aria-label={`حذف ${item.name} (${item.sku}) من السلة`} onClick={() => changeQuantity(item, -quantity)} disabled={pending}><X size={16} /></button>}
+                <div className="cart-line-footer">
+                  <div className="quantity-controls">
+                    <button type="button" className="button secondary icon-button" aria-label={`تقليل كمية ${item.name}`}
+                      onClick={() => changeQuantity(item, -1)} disabled={pending}><Minus size={16} /></button>
+                    <span>{formatQuantity(quantity)}</span>
+                    <button type="button" className="button secondary icon-button" aria-label={`زيادة كمية ${item.name}`}
+                      onClick={() => changeQuantity(item, 1)} disabled={!catalogReady || pending || correctionLimit !== null || quantity >= item.stockQuantity}><Plus size={16} /></button>
+                    {correctionLimit !== null && <button type="button" className="button secondary icon-button"
+                      aria-label={`حذف ${item.name} (${item.sku}) من السلة`} onClick={() => changeQuantity(item, -quantity)} disabled={pending}><X size={16} /></button>}
+                  </div>
+                  {catalogReady && correctionLimit !== 0 && <strong className="cart-line-amount">{formatMoney(item.priceMinor * quantity)}</strong>}
                 </div>
               </li>
             ))}
-          </ul>}
+          </ScrollArea>}
           <p className="cart-total"><strong>الإجمالي</strong><strong>{catalogReady && !hasInvalidLine ? formatMoney(total) : "—"}</strong></p>
           <form className="stack-form" aria-labelledby="cart-title" onSubmit={sell}>
             <MoneyInput label="المدفوع نقدًا بالجنيه" value={tender} onChange={setTender} disabled={pending} />
@@ -356,63 +359,11 @@ export function CheckoutPage({ token, isOwner, active, onNavigateInventory }: {
           </form>
         </section>
       </div>
-      {receiptsOpen && <CheckoutTool title="الإيصالات" pending={pending}
-        onClose={() => { setReceiptsOpen(false); setReceiptError(""); }}>
-        {receiptError && <p role="alert" className="message error">{receiptError}</p>}
-        <form className="stack-form" aria-label="البحث عن إيصال" onSubmit={findReceipt}>
-          <label>رقم الإيصال<input name="saleId" type="text" inputMode="text" dir="ltr" required maxLength={24} placeholder="FL-00000001" /></label>
-          <button className="button secondary" type="submit" disabled={pending}>
-            <ReceiptText size={18} aria-hidden="true" /> عرض الإيصال
-          </button>
-        </form>
-        {receipt && <div className="receipt-detail" aria-live="polite" key={receipt.saleId}>
-          <h3>إيصال رقم {formatQuantity(receipt.saleId)} <bdi>{receipt.reference}</bdi></h3>
-          <ul className="checkout-list">
-            {receipt.lines.map((line) => <li key={line.variantId}>
-              <span><bdi>{line.description}</bdi> × {formatQuantity(line.quantity)}</span>
-              <span>{formatMoney(line.quantity * line.unitPriceMinor)}</span>
-            </li>)}
-          </ul>
-          <p>الإجمالي {formatMoney(receipt.totalMinor)} · المدفوع {formatMoney(receipt.tenderMinor)} · الباقي {formatMoney(receipt.changeMinor)}</p>
-          {receipt.void ? <p className="message">تم إلغاء البيع. السبب {receipt.void.reason}</p>
-            : isOwner && <form className="stack-form" aria-label="إلغاء البيع" onSubmit={voidReceipt}>
-              <label>سبب إلغاء البيع<input name="reason" required maxLength={240} /></label>
-              <button className="button secondary" type="submit" disabled={pending}>إلغاء البيع وإرجاع المخزون</button>
-            </form>}
-        </div>}
-      </CheckoutTool>}
+      {active && receiptSession && <ReceiptsDialog token={token} isOwner={isOwner}
+        initialReceipt={receiptSession.initialReceipt} onClose={() => setReceiptSession(null)}
+        onVoided={handleVoided} />}
     </main>
   );
-}
-
-function CheckoutTool({ title, pending, onClose, children }: {
-  title: string;
-  pending: boolean;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
-
-  function dismiss() {
-    if (pending) return;
-    dialog.current?.close();
-    onClose();
-  }
-
-  return <dialog ref={dialog} className="editor" aria-labelledby="checkout-tool-title"
-    onCancel={(event) => { event.preventDefault(); dismiss(); }}>
-    <div className="editor-header">
-      <h2 id="checkout-tool-title">{title}</h2>
-      <button className="button icon-button" type="button" aria-label="إغلاق" disabled={pending}
-        onClick={dismiss}><X size={20} aria-hidden="true" /></button>
-    </div>
-    {children}
-  </dialog>;
 }
 
 function MoneyInput({ label, value, onChange, disabled }: {

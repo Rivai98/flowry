@@ -1,3 +1,4 @@
+import { ScrollArea } from "../../shared/ScrollArea";
 import { Plus, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -104,10 +105,15 @@ export function ProductEditor({ token, mode, onCreated, onAdded, onClose, backLa
   const creating = mode.type === "create";
   const title = creating ? "إضافة بضاعة" : `إضافة درجة أو حجم · ${mode.product.name}`;
   const inheritedImage = creating ? productImage : mode.product;
-  return <dialog ref={dialog} className="editor product-editor" aria-labelledby="product-editor-title" onCancel={(event) => { event.preventDefault(); if (!submitting.current) onClose(); }}>
+  function dismiss() {
+    dialog.current?.close();
+    onClose();
+  }
+
+  return <dialog ref={dialog} className="editor product-editor" aria-labelledby="product-editor-title" onCancel={(event) => { event.preventDefault(); if (!submitting.current) dismiss(); }}>
     <div className="editor-header"><h2 id="product-editor-title">{title}</h2>
-      <button className="button secondary" type="button" aria-label={backLabel ?? "إغلاق"} disabled={pending} onClick={onClose}>{backLabel ?? <X size={20} aria-hidden="true" />}</button></div>
-    <form onSubmit={save} aria-labelledby="product-editor-title">
+      <button className="button secondary" type="button" aria-label={backLabel ?? "إغلاق"} disabled={pending} onClick={dismiss}>{backLabel ?? <X size={20} aria-hidden="true" />}</button></div>
+    <ScrollArea as="form" className="editor-body" onSubmit={save} aria-labelledby="product-editor-title">
       {creating && <div className="editor-fields product-fields">
         <label>اسم المنتج *<input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} autoFocus /></label>
         <ImagePicker imageType={productImage.imageType} imageData={productImage.imageData} processing={processingImage} onProcessing={setProcessingImage}
@@ -143,8 +149,8 @@ export function ProductEditor({ token, mode, onCreated, onAdded, onClose, backLa
       </section>
       {error && <p className="message error" role="alert">{error}</p>}
       <div className="editor-actions"><button className="button primary" type="submit" disabled={pending || processingImage}>{pending ? "جاري الحفظ…" : creating ? "حفظ المنتج" : "حفظ الصنف"}</button>
-        <button className="button secondary" type="button" disabled={pending} onClick={onClose}>{backLabel ?? "إلغاء"}</button></div>
-    </form>
+        <button className="button secondary" type="button" disabled={pending} onClick={dismiss}>{backLabel ?? "إلغاء"}</button></div>
+    </ScrollArea>
   </dialog>;
 }
 
@@ -170,9 +176,9 @@ export function ProductPhotoEditor({ token, product, onSaved, onClose, backLabel
   }
   return <dialog ref={dialog} className="editor" aria-labelledby="product-photo-title" onCancel={(event) => { event.preventDefault(); if (!pending) onClose(); }}>
     <div className="editor-header"><h2 id="product-photo-title">صورة المنتج الرئيسية</h2><button className="button secondary" type="button" disabled={pending} aria-label={backLabel ?? "إغلاق"} onClick={onClose}>{backLabel ?? <X size={20} aria-hidden="true" />}</button></div>
-    <form onSubmit={save} aria-labelledby="product-photo-title"><div className="editor-fields"><ImagePicker imageType={image.imageType} imageData={image.imageData} processing={processing} onProcessing={setProcessing}
+    <ScrollArea as="form" className="editor-body" onSubmit={save} aria-labelledby="product-photo-title"><div className="editor-fields"><ImagePicker imageType={image.imageType} imageData={image.imageData} processing={processing} onProcessing={setProcessing}
       onChange={(imageType, imageData) => setImage({ imageType, imageData })} onError={setError} title="الصورة الرئيسية (اختياري)" /></div>
       {error && <p className="message error" role="alert">{error}</p>}<div className="editor-actions"><button className="button primary" type="submit" disabled={pending || processing}>{pending ? "جاري الحفظ…" : "حفظ الصورة"}</button>
-      <button className="button secondary" type="button" onClick={onClose} disabled={pending}>{backLabel ?? "إلغاء"}</button></div></form>
+      <button className="button secondary" type="button" onClick={onClose} disabled={pending}>{backLabel ?? "إلغاء"}</button></div></ScrollArea>
   </dialog>;
 }

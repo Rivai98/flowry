@@ -104,6 +104,16 @@ pub(crate) fn auth_needs_setup(app: AppHandle, db: State<'_, Database>) -> Resul
 }
 
 #[tauri::command]
+pub(crate) fn auth_list_usernames(
+    app: AppHandle,
+    db: State<'_, Database>,
+) -> Result<Vec<String>, AuthError> {
+    require_license(&app)?;
+    let connection = db.lock().map_err(|_| AuthError::Storage)?;
+    Ok(sign_in_usernames(&connection)?)
+}
+
+#[tauri::command]
 pub(crate) fn auth_setup(
     app: AppHandle,
     db: State<'_, Database>,
@@ -249,6 +259,16 @@ fn owner_exists(connection: &Connection) -> rusqlite::Result<bool> {
     )
 }
 
+fn sign_in_usernames(connection: &Connection) -> rusqlite::Result<Vec<String>> {
+    if !owner_exists(connection)? {
+        return Ok(Vec::new());
+    }
+    let mut statement = connection.prepare(
+        "SELECT username FROM operators WHERE role IN ('owner', 'cashier') ORDER BY username",
+    )?;
+    statement.query_map([], |row| row.get(0))?.collect()
+}
+
 fn credentials(
     connection: &Connection,
     username: &str,
@@ -299,4 +319,29 @@ fn session_token() -> Result<String, AuthError> {
 
 fn require_license(app: &AppHandle) -> Result<(), AuthError> {
     ensure_active(app).map_err(|_| AuthError::LicenseRequired)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sign_in_usernames_require_owner_setup_and_return_display_names() -> rusqlite::Result<()> {
+        let mut connection = Connection::open_in_memory()?;
+        crate::db::migrate(&mut connection)?;
+        assert!(sign_in_usernames(&connection)?.is_empty());
+
+        connection.execute(
+            "INSERT INTO operators (username, password_hash, role) VALUES (?1, ?2, 'cashier')",
+            ["cashier", "unused"],
+        )?;
+        assert!(sign_in_usernames(&connection)?.is_empty());
+
+        connection.execute(
+            "INSERT INTO operators (username, password_hash, role) VALUES (?1, ?2, 'owner')",
+            ["Admin", "unused"],
+        )?;
+        assert_eq!(sign_in_usernames(&connection)?, ["Admin", "cashier"]);
+        Ok(())
+    }
 }

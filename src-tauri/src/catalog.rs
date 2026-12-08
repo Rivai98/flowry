@@ -23,13 +23,21 @@ const BUILTIN_IMAGE_IDS: &[&str] = &[
 
 const CATALOG_COLUMNS: &str = "
     SELECT v.id, p.name, p.brand, v.label, v.sku, v.barcode,
-           v.price_minor, v.stock_quantity, v.reorder_level, v.archived";
+           v.price_minor, v.stock_quantity, v.reorder_level, v.archived, p.id";
 const CATALOG_FROM: &str = "FROM product_variants v JOIN products p ON p.id = v.product_id";
+const VARIANT_IMAGES: &str = "v.image_type, v.image_data";
+// Checkout needs only local sprite IDs. Keep custom data URLs out of its responses.
+const BUILTIN_IMAGES: &str =
+    "CASE WHEN coalesce(v.image_type, p.image_type) = 'builtin' THEN 'builtin' END,
+     CASE WHEN coalesce(v.image_type, p.image_type) = 'builtin'
+          THEN CASE WHEN v.image_type IS NULL THEN p.image_data ELSE v.image_data END
+     END";
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogItem {
     id: i64,
+    product_id: i64,
     name: String,
     brand: String,
     label: String,
@@ -197,9 +205,9 @@ pub fn catalog_list(
         .operator(&token)
         .map_err(|_| CatalogError::Unauthorized)?;
     let images = if include_images.unwrap_or(true) {
-        "v.image_type, v.image_data"
+        VARIANT_IMAGES
     } else {
-        "NULL, NULL"
+        BUILTIN_IMAGES
     };
     let mut query = connection.prepare(&format!(
         "{CATALOG_COLUMNS}, {images} {CATALOG_FROM} ORDER BY p.name, v.label, v.id"
@@ -309,6 +317,7 @@ pub fn catalog_resolve_code(
     database: State<'_, Database>,
     token: String,
     code: String,
+    include_images: Option<bool>,
 ) -> Result<ExactCodeResolution, CatalogError> {
     ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
     let connection = database
@@ -317,7 +326,7 @@ pub fn catalog_resolve_code(
     sessions
         .operator(&token)
         .map_err(|_| CatalogError::Unauthorized)?;
-    resolve_code(&connection, &code)
+    resolve_code(&connection, &code, include_images.unwrap_or(true))
 }
 
 #[tauri::command]
@@ -677,18 +686,23 @@ fn product_detail(connection: &Connection, product_id: i64) -> Result<ProductDet
     })
 }
 
-fn resolve_code(connection: &Connection, code: &str) -> Result<ExactCodeResolution, CatalogError> {
+fn resolve_code(
+    connection: &Connection,
+    code: &str,
+    include_images: bool,
+) -> Result<ExactCodeResolution, CatalogError> {
     let code = code.trim();
     if code.is_empty() || code.chars().count() > 64 {
         return Err(CatalogError::InvalidInput);
     }
+    let images = if include_images { VARIANT_IMAGES } else { BUILTIN_IMAGES };
     let mut statement = connection.prepare(&format!(
-        "{CATALOG_COLUMNS}, v.image_type, v.image_data, p.id {CATALOG_FROM}
+        "{CATALOG_COLUMNS}, {images}, p.id {CATALOG_FROM}
          WHERE v.sku = ?1 COLLATE NOCASE OR v.barcode = ?1 COLLATE NOCASE
          ORDER BY v.id LIMIT 2"
     ))?;
     let found = statement
-        .query_map([code], |row| Ok((catalog_row(row)?, row.get::<_, i64>(12)?)))?
+        .query_map([code], |row| Ok((catalog_row(row)?, row.get::<_, i64>(13)?)))?
         .collect::<Result<Vec<_>, _>>()?;
     if found.is_empty() {
         return Ok(ExactCodeResolution { status: "missing", product_id: None, item: None });
@@ -1147,6 +1161,7 @@ fn query_item(connection: &Connection, id: i64) -> Result<CatalogItem, CatalogEr
 fn catalog_row(row: &Row<'_>) -> rusqlite::Result<CatalogItem> {
     Ok(CatalogItem {
         id: row.get(0)?,
+        product_id: row.get(10)?,
         name: row.get(1)?,
         brand: row.get(2)?,
         label: row.get(3)?,
@@ -1156,8 +1171,8 @@ fn catalog_row(row: &Row<'_>) -> rusqlite::Result<CatalogItem> {
         stock_quantity: row.get(7)?,
         reorder_level: row.get(8)?,
         archived: row.get(9)?,
-        image_type: row.get(10)?,
-        image_data: row.get(11)?,
+        image_type: row.get(11)?,
+        image_data: row.get(12)?,
     })
 }
 
@@ -1578,12 +1593,40 @@ mod tests {
             "UPDATE product_variants SET barcode = ?1 WHERE id = ?2",
             params![active_sku, saved.variants[1].id],
         ).unwrap();
-        assert_eq!(resolve_code(&database, active_sku).unwrap().status, "ambiguous");
+        assert_eq!(resolve_code(&database, active_sku, true).unwrap().status, "ambiguous");
 
         database.execute("UPDATE product_variants SET barcode = NULL WHERE id = ?1", [saved.variants[1].id]).unwrap();
         database.execute("UPDATE product_variants SET archived = 1 WHERE id = ?1", [saved.variants[0].id]).unwrap();
-        assert_eq!(resolve_code(&database, active_sku).unwrap().status, "archived");
-        assert_eq!(resolve_code(&database, "NO-SUCH-CODE").unwrap().status, "missing");
+        assert_eq!(resolve_code(&database, active_sku, true).unwrap().status, "archived");
+        assert_eq!(resolve_code(&database, "NO-SUCH-CODE", true).unwrap().status, "missing");
+    }
+
+    #[test]
+    fn checkout_code_resolution_inherits_bundled_photos_and_omits_custom_data() {
+        let mut database = crate::db::open(Path::new(":memory:")).unwrap();
+        add_owner(&database);
+        let saved = create_product(
+            &mut database,
+            create_request("checkout-thumbnails", "FLOW-000001"),
+            1,
+        ).unwrap();
+        let rose = saved.variants.iter().find(|variant| variant.label == "Rose").unwrap();
+        let berry = saved.variants.iter().find(|variant| variant.label == "Berry").unwrap();
+        assert!(rose.product_id > 0);
+        assert_eq!(rose.product_id, berry.product_id);
+        let image = |sku: &str, include_images| {
+            resolve_code(&database, sku, include_images).unwrap().item.unwrap().image_data
+        };
+        assert_eq!(image(&rose.sku, false).as_deref(), Some("lipstick"));
+        assert_eq!(image(&berry.sku, false).as_deref(), Some("serum"));
+        assert_eq!(image(&rose.sku, true), None);
+
+        database.execute(
+            "UPDATE product_variants SET image_type = 'custom', image_data = ?1 WHERE id = ?2",
+            params!["data:image/webp;base64,UklGRgQAAABXRUJQ", berry.id],
+        ).unwrap();
+        assert_eq!(image(&berry.sku, false), None);
+        assert!(image(&berry.sku, true).is_some());
     }
 
     #[test]

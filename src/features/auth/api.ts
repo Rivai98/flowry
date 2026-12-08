@@ -5,6 +5,7 @@ type Credentials = { username: string; password: string; shopName?: string };
 
 export const authApi = {
   needsSetup: () => invoke<boolean>("auth_needs_setup"),
+  listUsernames: () => invoke<string[]>("auth_list_usernames"),
   setup: (credentials: Credentials) => invoke<void>("auth_setup", { ...credentials, shopName: credentials.shopName ?? null }),
   login: (credentials: Credentials) => invoke<Session>("auth_login", credentials),
   logout: (token: string) => invoke<void>("auth_logout", { token }),

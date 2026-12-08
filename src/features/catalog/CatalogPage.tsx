@@ -1,3 +1,4 @@
+import { ScrollArea } from "../../shared/ScrollArea";
 import { ChevronLeft, PackageOpen, Plus, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatMoney, formatQuantity } from "../../shared/format";
@@ -169,18 +170,20 @@ function ProductDetailsDialog({ token, productId, matchedVariantId, isOwner, onC
   return <dialog ref={dialog} className="editor product-details" aria-labelledby="product-details-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <div className="editor-header"><div><h2 id="product-details-title">{product?.name ?? "تفاصيل المنتج"}</h2>{product?.brand && <p>{product.brand}</p>}</div>
       <button className="button icon-button" type="button" aria-label="إغلاق" onClick={onClose}><X size={20} aria-hidden="true" /></button></div>
-    {loading && <p className="muted" role="status">جاري تحميل الدرجات والأحجام…</p>}
-    {error && <p className="message error" role="alert">{error}<button className="button secondary" type="button" onClick={() => { setError(""); setLoading(true); setProduct(null); setDetailReload((value) => value + 1); }}>إعادة المحاولة</button></p>}
-    {product && <>
-      <div className="product-detail-heading"><div className="product-detail-image"><CatalogCardMedia imageType={product.imageType} imageData={product.imageData} /></div>
-        <div><p>{product.brand || "منتجات"}</p><strong>{formatQuantity(product.variants.length)} درجة أو حجم</strong>
-          {isOwner && <div className="product-detail-actions"><button className="button secondary" type="button" onClick={() => onAction({ type: "photo" })}>تعديل صورة المنتج</button>
-            <button className="button secondary" type="button" onClick={() => onAction({ type: "add" })}><Plus size={16} aria-hidden="true" /> إضافة درجة أو حجم</button></div>}</div>
-      </div>
-      {activeCount === 0 && !isOwner && <p className="muted">لا توجد أصناف متاحة.</p>}
-      <ul className="variant-list" aria-label="الدرجات والأحجام">{(isOwner ? product.variants : product.variants.filter((variant) => !variant.archived)).map((variant) => <VariantRow key={variant.id} variant={variant} product={product} isOwner={isOwner}
-        highlighted={variant.id === matchedVariantId} onAction={(type, item) => onAction({ type, item })} onHistory={(item) => onAction({ type: "history", item })} />)}</ul>
-    </>}
+    <ScrollArea className="editor-body" role="region" aria-labelledby="product-details-title">
+      {loading && <p className="muted" role="status">جاري تحميل الدرجات والأحجام…</p>}
+      {error && <p className="message error" role="alert">{error}<button className="button secondary" type="button" onClick={() => { setError(""); setLoading(true); setProduct(null); setDetailReload((value) => value + 1); }}>إعادة المحاولة</button></p>}
+      {product && <>
+        <div className="product-detail-heading"><div className="product-detail-image"><CatalogCardMedia imageType={product.imageType} imageData={product.imageData} /></div>
+          <div><p>{product.brand || "منتجات"}</p><strong>{formatQuantity(product.variants.length)} درجة أو حجم</strong>
+            {isOwner && <div className="product-detail-actions"><button className="button secondary" type="button" onClick={() => onAction({ type: "photo" })}>تعديل صورة المنتج</button>
+              <button className="button secondary" type="button" onClick={() => onAction({ type: "add" })}><Plus size={16} aria-hidden="true" /> إضافة درجة أو حجم</button></div>}</div>
+        </div>
+        {activeCount === 0 && !isOwner && <p className="muted">لا توجد أصناف متاحة.</p>}
+        <ul className="variant-list" aria-label="الدرجات والأحجام">{(isOwner ? product.variants : product.variants.filter((variant) => !variant.archived)).map((variant) => <VariantRow key={variant.id} variant={variant} product={product} isOwner={isOwner}
+          highlighted={variant.id === matchedVariantId} onAction={(type, item) => onAction({ type, item })} onHistory={(item) => onAction({ type: "history", item })} />)}</ul>
+      </>}
+    </ScrollArea>
   </dialog>;
 }
 

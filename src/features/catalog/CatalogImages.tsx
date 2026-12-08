@@ -3,28 +3,34 @@ import { BUILTIN_COSMETICS } from "./imageOptions";
 
 function resolveBuiltinCosmetic(imageData: string) {
   const normalized = imageData.replace("-", "_");
-  const label = BUILTIN_COSMETICS.find((c) => c.id === normalized)?.label ?? "صورة الصنف";
-  return { normalized, label };
+  const option = BUILTIN_COSMETICS.find((c) => c.id === normalized);
+  return { normalized, option, label: option?.label ?? "صورة الصنف" };
 }
 
 export function VariantThumbnail({
   imageType,
   imageData,
   size = "normal",
+  lazy = false,
 }: {
   imageType?: "builtin" | "custom" | null;
   imageData?: string | null;
   size?: "normal" | "large";
+  lazy?: boolean;
 }) {
   const sizeClass = size === "large" ? "variant-thumbnail-large" : "";
-  if (imageType === "builtin" && imageData) {
-    const { normalized, label } = resolveBuiltinCosmetic(imageData);
-    return <span className={`variant-thumbnail variant-thumbnail-sprite ${sizeClass}`} data-icon={normalized} role="img" aria-label={label} title={label} />;
+  const icon = imageType === "builtin" && imageData ? resolveBuiltinCosmetic(imageData).option : null;
+  if (icon && !lazy) {
+    return <span className={`variant-thumbnail variant-thumbnail-sprite ${sizeClass}`} data-icon={icon.id} role="img" aria-label={icon.label} title={icon.label} />;
   }
-  if (imageType === "custom" && imageData) {
-    return <span className={`variant-thumbnail ${sizeClass}`}><img src={imageData} alt="" className="variant-thumbnail-image" loading="lazy" /></span>;
-  }
-  return <span className={`variant-thumbnail variant-thumbnail-placeholder ${sizeClass}`} aria-hidden="true" title="صورة غير محددة"><Sparkles size={size === "large" ? 22 : 16} /></span>;
+  const source = icon ? "/product-images/cosmetics.webp" : imageType === "custom" ? imageData : null;
+  return <span className={`variant-thumbnail variant-thumbnail-placeholder ${sizeClass}`} data-icon={icon?.id} aria-hidden="true"
+    title={source ? undefined : "صورة غير محددة"}>
+    <Sparkles size={size === "large" ? 22 : 16} />
+    {source && <img key={source} src={source} alt="" loading="lazy" decoding="async"
+      className={icon ? "variant-thumbnail-sheet" : "variant-thumbnail-image"}
+      onError={(event) => { event.currentTarget.hidden = true; }} />}
+  </span>;
 }
 
 export function CatalogCardMedia({ imageType, imageData }: { imageType?: "builtin" | "custom" | null; imageData?: string | null }) {

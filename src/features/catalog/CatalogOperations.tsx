@@ -1,3 +1,4 @@
+import { ScrollArea } from "../../shared/ScrollArea";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -74,7 +75,7 @@ export function CatalogEditor({ editor, token, inheritedImage, onSave, onClose, 
     <div className="editor-header"><h2 id="item-editor-title">{title}</h2>
       <button className="button icon-button" type="button" aria-label={backLabel ?? "إغلاق"} onClick={onClose} disabled={pending}><X size={20} aria-hidden="true" /></button>
     </div>
-    <form onSubmit={save} aria-labelledby="item-editor-title">
+    <ScrollArea as="form" className="editor-body" onSubmit={save} aria-labelledby="item-editor-title">
       <div className="editor-fields">
         {editing ? <>
           <p className="full-width receipt-item">{editor.item.name}{editor.item.label && ` · ${editor.item.label}`} · <bdi>{editor.item.sku}</bdi></p>
@@ -96,7 +97,7 @@ export function CatalogEditor({ editor, token, inheritedImage, onSave, onClose, 
       {error && <p className="message error" role="alert">{error}</p>}
       <div className="editor-actions"><button className="button primary" type="submit" disabled={pending || processingImage}>{pending ? "جاري الحفظ…" : action}</button>
         <button className="button secondary" type="button" onClick={onClose} disabled={pending}>{backLabel ?? "إلغاء"}</button></div>
-    </form>
+    </ScrollArea>
   </dialog>;
 }
 
@@ -126,11 +127,11 @@ export function StockHistory({ token, item, onClose, backLabel }: { token: strin
   return <dialog className="editor history-editor" aria-labelledby="history-title" ref={dialog} onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <div className="editor-header"><div><h2 id="history-title">سجل المخزون</h2><p>{item.name} · <bdi>{item.sku}</bdi></p></div>
       <button className="button secondary" type="button" aria-label={backLabel ?? "إغلاق"} onClick={onClose}>{backLabel ?? <X size={20} aria-hidden="true" />}</button></div>
-    {rows.length > 0 && <div className="table-region" role="region" aria-labelledby="history-title" tabIndex={0}><table>
+    {rows.length > 0 && <ScrollArea axis="both" className="table-region" role="region" aria-labelledby="history-title"><table>
       <thead><tr><th scope="col">الحركة</th><th scope="col">تغيير الكمية</th><th scope="col">التوقيت</th><th scope="col">المستخدم</th><th scope="col">الملاحظة</th></tr></thead>
       <tbody>{rows.map((row) => <tr key={row.id}><th scope="row">{movementLabels[row.kind]}</th><td>{row.quantityDelta > 0 ? "+" : ""}{formatQuantity(row.quantityDelta)}</td>
         <td>{time.format(new Date(row.recordedAt.replace(" ", "T") + "Z"))}</td><td>{row.operator ?? "—"}</td><td>{row.note || "—"}</td></tr>)}</tbody>
-    </table></div>}
+    </table></ScrollArea>}
     {loading && <p className="muted" role="status">جاري تحميل الحركات…</p>}{error && <p className="message error" role="alert">{error}</p>}
     {!loading && !error && rows.length === 0 && <p className="muted">مفيش حركات للصنف ده.</p>}
     {!loading && (more || error) && <button className="button secondary" type="button" onClick={() => { setLoading(true); setError(""); setRequest({ before: rows.at(-1)?.id ?? null }); }}>{error ? "إعادة المحاولة" : "عرض حركات أقدم"}</button>}

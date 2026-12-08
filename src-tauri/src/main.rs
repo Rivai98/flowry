@@ -34,6 +34,7 @@ fn main() {
             services::licensing::license_status,
             services::licensing::activate_license,
             services::auth::auth_needs_setup,
+            services::auth::auth_list_usernames,
             services::auth::auth_setup,
             services::auth::auth_login,
             services::auth::auth_logout,
