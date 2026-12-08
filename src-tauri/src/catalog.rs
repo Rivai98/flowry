@@ -1,7 +1,7 @@
 use crate::db::Database;
 use crate::services::{
     auth::{Role, Sessions},
-    licensing::ensure_active,
+    guard::{self, GuardError},
 };
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
@@ -9,6 +9,9 @@ use sha2::{Digest, Sha256};
 use tauri::{AppHandle, State};
 
 const MAX_AMOUNT: i64 = 999_999_999;
+const MAX_SEARCH_CHARS: usize = 120;
+const DEFAULT_PAGE_LIMIT: u8 = 50;
+const MAX_PAGE_LIMIT: u8 = 100;
 const MAX_CUSTOM_IMAGE_CHARS: usize = 70_000;
 const MAX_CUSTOM_IMAGE_BYTES: usize = 65_536;
 const WEBP_DATA_PREFIX: &str = "data:image/webp;base64,";
@@ -162,6 +165,30 @@ pub struct StockMovement {
     operator: Option<String>,
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckoutVariantQuery {
+    pub search: Option<String>,
+    pub in_stock_only: Option<bool>,
+    pub offset: Option<u32>,
+    pub limit: Option<u8>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckoutVariant {
+    pub id: i64,
+    pub product_id: i64,
+    pub name: String,
+    pub brand: String,
+    pub label: String,
+    pub sku: String,
+    pub barcode: Option<String>,
+    pub price_minor: i64,
+    pub stock_quantity: i64,
+    pub reorder_level: i64,
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CatalogError {
@@ -171,8 +198,19 @@ pub enum CatalogError {
     ItemUnavailable,
     StockLimit,
     InsufficientStock,
+    LicenseRequired,
     Unauthorized,
     StorageUnavailable,
+}
+
+impl From<GuardError> for CatalogError {
+    fn from(error: GuardError) -> Self {
+        match error {
+            GuardError::LicenseRequired => Self::LicenseRequired,
+            GuardError::Unauthorized | GuardError::OwnerRequired => Self::Unauthorized,
+            GuardError::Storage => Self::StorageUnavailable,
+        }
+    }
 }
 
 impl From<rusqlite::Error> for CatalogError {
@@ -189,13 +227,11 @@ pub fn catalog_list(
     token: String,
     include_images: Option<bool>,
 ) -> Result<Vec<CatalogItem>, CatalogError> {
-    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    guard::require_license(&app)?;
+    guard::require_session(&sessions, &token)?;
     let connection = database
         .lock()
         .map_err(|_| CatalogError::StorageUnavailable)?;
-    sessions
-        .operator(&token)
-        .map_err(|_| CatalogError::Unauthorized)?;
     let images = if include_images.unwrap_or(true) {
         "v.image_type, v.image_data"
     } else {
@@ -217,11 +253,11 @@ pub fn catalog_create(
     token: String,
     item: CreateItem,
 ) -> Result<CatalogItem, CatalogError> {
-    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    guard::require_license(&app)?;
+    guard::require_owner(&sessions, &token)?;
     let mut connection = database
         .lock()
         .map_err(|_| CatalogError::StorageUnavailable)?;
-    authorize_owner(&sessions, &token)?;
     create(&mut connection, item)
 }
 
@@ -233,13 +269,11 @@ pub fn catalog_sku_suggest(
     token: String,
     count: Option<u8>,
 ) -> Result<Vec<String>, CatalogError> {
-    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    guard::require_license(&app)?;
+    guard::require_session(&sessions, &token)?;
     let connection = database
         .lock()
         .map_err(|_| CatalogError::StorageUnavailable)?;
-    sessions
-        .operator(&token)
-        .map_err(|_| CatalogError::Unauthorized)?;
     suggest_skus(&connection, count.unwrap_or(1))
 }
 
@@ -251,12 +285,12 @@ pub fn catalog_create_product(
     token: String,
     product: CreateProduct,
 ) -> Result<ProductDetail, CatalogError> {
-    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    guard::require_license(&app)?;
+    let operator = guard::require_owner(&sessions, &token)?;
     let mut connection = database
         .lock()
         .map_err(|_| CatalogError::StorageUnavailable)?;
-    let operator_id = authorize_owner(&sessions, &token)?;
-    create_product(&mut connection, product, operator_id)
+    create_product(&mut connection, product, operator.id)
 }
 
 #[tauri::command]
@@ -267,12 +301,12 @@ pub fn catalog_add_variant(
     token: String,
     input: AddProductVariant,
 ) -> Result<CatalogItem, CatalogError> {
-    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    guard::require_license(&app)?;
+    let operator = guard::require_owner(&sessions, &token)?;
     let mut connection = database
         .lock()
         .map_err(|_| CatalogError::StorageUnavailable)?;
-    let operator_id = authorize_owner(&sessions, &token)?;
-    add_product_variant(&mut connection, input, operator_id)
+    add_product_variant(&mut connection, input, operator.id)
 }
 
 #[tauri::command]
@@ -286,20 +320,35 @@ pub fn catalog_products(
     limit: Option<u8>,
     include_archived: Option<bool>,
 ) -> Result<Vec<ProductSummary>, CatalogError> {
-    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    guard::require_license(&app)?;
+    let include_archived =
+        authorize_products_query(&sessions, &token, include_archived.unwrap_or(false))?;
     let connection = database
         .lock()
         .map_err(|_| CatalogError::StorageUnavailable)?;
-    sessions
-        .operator(&token)
-        .map_err(|_| CatalogError::Unauthorized)?;
     product_summaries(
         &connection,
         search.as_deref().unwrap_or(""),
         offset.unwrap_or(0),
-        limit.unwrap_or(50),
-        include_archived.unwrap_or(false),
+        limit.unwrap_or(DEFAULT_PAGE_LIMIT),
+        include_archived,
     )
+}
+
+#[tauri::command]
+pub fn catalog_checkout_variants(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+    database: State<'_, Database>,
+    token: String,
+    query: Option<CheckoutVariantQuery>,
+) -> Result<Vec<CheckoutVariant>, CatalogError> {
+    guard::require_license(&app)?;
+    guard::require_session(&sessions, &token)?;
+    let connection = database
+        .lock()
+        .map_err(|_| CatalogError::StorageUnavailable)?;
+    checkout_variants(&connection, &query.unwrap_or_default())
 }
 
 #[tauri::command]
@@ -310,13 +359,11 @@ pub fn catalog_resolve_code(
     token: String,
     code: String,
 ) -> Result<ExactCodeResolution, CatalogError> {
-    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    guard::require_license(&app)?;
+    guard::require_session(&sessions, &token)?;
     let connection = database
         .lock()
         .map_err(|_| CatalogError::StorageUnavailable)?;
-    sessions
-        .operator(&token)
-        .map_err(|_| CatalogError::Unauthorized)?;
     resolve_code(&connection, &code)
 }
 
@@ -328,14 +375,12 @@ pub fn catalog_product_detail(
     token: String,
     product_id: i64,
 ) -> Result<ProductDetail, CatalogError> {
-    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    guard::require_license(&app)?;
+    let include_archived = authorize_product_detail_query(&sessions, &token)?;
     let connection = database
         .lock()
         .map_err(|_| CatalogError::StorageUnavailable)?;
-    sessions
-        .operator(&token)
-        .map_err(|_| CatalogError::Unauthorized)?;
-    product_detail(&connection, product_id)
+    product_detail(&connection, product_id, include_archived)
 }
 
 #[tauri::command]
@@ -346,11 +391,11 @@ pub fn catalog_product_update_image(
     token: String,
     change: ProductImageChange,
 ) -> Result<ProductDetail, CatalogError> {
-    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    guard::require_license(&app)?;
+    guard::require_owner(&sessions, &token)?;
     let mut connection = database
         .lock()
         .map_err(|_| CatalogError::StorageUnavailable)?;
-    authorize_owner(&sessions, &token)?;
     update_product_image(&mut connection, change)
 }
 
@@ -362,11 +407,11 @@ pub fn catalog_update(
     token: String,
     change: CatalogChange,
 ) -> Result<CatalogItem, CatalogError> {
-    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    guard::require_license(&app)?;
+    guard::require_owner(&sessions, &token)?;
     let mut connection = database
         .lock()
         .map_err(|_| CatalogError::StorageUnavailable)?;
-    authorize_owner(&sessions, &token)?;
     update(&mut connection, change)
 }
 
@@ -484,7 +529,7 @@ fn update_product_image(
     if changed == 0 {
         return Err(CatalogError::ItemUnavailable);
     }
-    let product = product_detail(&transaction, change.product_id)?;
+    let product = product_detail(&transaction, change.product_id, true)?;
     transaction.commit()?;
     Ok(product)
 }
@@ -497,12 +542,12 @@ pub fn stock_receive(
     token: String,
     receipt: StockReceipt,
 ) -> Result<CatalogItem, CatalogError> {
-    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    guard::require_license(&app)?;
+    let operator = guard::require_owner(&sessions, &token)?;
     let mut connection = database
         .lock()
         .map_err(|_| CatalogError::StorageUnavailable)?;
-    let operator_id = authorize_owner(&sessions, &token)?;
-    move_stock(&mut connection, receipt, operator_id, false)
+    move_stock(&mut connection, receipt, operator.id, false)
 }
 
 #[tauri::command]
@@ -513,12 +558,12 @@ pub fn stock_adjust(
     token: String,
     adjustment: StockReceipt,
 ) -> Result<CatalogItem, CatalogError> {
-    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    guard::require_license(&app)?;
+    let operator = guard::require_owner(&sessions, &token)?;
     let mut connection = database
         .lock()
         .map_err(|_| CatalogError::StorageUnavailable)?;
-    let operator_id = authorize_owner(&sessions, &token)?;
-    move_stock(&mut connection, adjustment, operator_id, true)
+    move_stock(&mut connection, adjustment, operator.id, true)
 }
 
 #[tauri::command]
@@ -530,11 +575,11 @@ pub fn stock_history(
     variant_id: i64,
     before_id: Option<i64>,
 ) -> Result<Vec<StockMovement>, CatalogError> {
-    ensure_active(&app).map_err(|_| CatalogError::Unauthorized)?;
+    guard::require_license(&app)?;
+    guard::require_owner(&sessions, &token)?;
     let connection = database
         .lock()
         .map_err(|_| CatalogError::StorageUnavailable)?;
-    authorize_owner(&sessions, &token)?;
     let mut statement = connection.prepare(
         "SELECT m.id, m.kind, m.quantity_delta, m.note, m.recorded_at, o.username
          FROM stock_movements m LEFT JOIN operators o ON o.id = m.operator_id
@@ -555,15 +600,39 @@ pub fn stock_history(
         .collect::<Result<_, _>>()?)
 }
 
-fn authorize_owner(sessions: &Sessions, token: &str) -> Result<i64, CatalogError> {
-    let operator = sessions
-        .operator(token)
-        .map_err(|_| CatalogError::Unauthorized)?;
-    if matches!(operator.role, Role::Owner) {
-        Ok(operator.id)
-    } else {
-        Err(CatalogError::Unauthorized)
+fn authorize_products_query(
+    sessions: &Sessions,
+    token: &str,
+    include_archived: bool,
+) -> Result<bool, CatalogError> {
+    let operator = guard::require_session(sessions, token)?;
+    if include_archived && !matches!(operator.role, Role::Owner) {
+        return Err(CatalogError::Unauthorized);
     }
+    Ok(include_archived)
+}
+
+fn authorize_product_detail_query(
+    sessions: &Sessions,
+    token: &str,
+) -> Result<bool, CatalogError> {
+    let operator = guard::require_session(sessions, token)?;
+    Ok(matches!(operator.role, Role::Owner))
+}
+
+fn normalize_search_and_bounds(
+    search: &str,
+    limit: u8,
+) -> Result<(&str, String), CatalogError> {
+    if search.chars().count() > MAX_SEARCH_CHARS || limit == 0 || limit > MAX_PAGE_LIMIT {
+        return Err(CatalogError::InvalidInput);
+    }
+    let query = search.trim();
+    let escaped = query
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    Ok((query, format!("%{escaped}%")))
 }
 
 fn suggest_skus(connection: &Connection, count: u8) -> Result<Vec<String>, CatalogError> {
@@ -593,23 +662,19 @@ fn product_summaries(
     limit: u8,
     include_archived: bool,
 ) -> Result<Vec<ProductSummary>, CatalogError> {
-    if search.chars().count() > 120 || limit == 0 || limit > 100 {
-        return Err(CatalogError::InvalidInput);
-    }
-    let query = search.trim();
-    let pattern = format!("%{query}%");
+    let (query, pattern) = normalize_search_and_bounds(search, limit)?;
     let mut statement = connection.prepare(
         "SELECT p.id, p.name, p.brand, COUNT(v.id), SUM(CASE WHEN v.archived = 0 THEN 1 ELSE 0 END), p.image_type, p.image_data,
          CASE WHEN COUNT(v.id) = 1 THEN MAX(v.price_minor) END,
          CASE WHEN COUNT(v.id) = 1 THEN MAX(v.stock_quantity) END,
          (SELECT v2.id FROM product_variants v2
           WHERE v2.product_id = p.id AND (?5 <> 0 OR v2.archived = 0)
-            AND (?1 <> '' AND (v2.sku LIKE ?2 COLLATE NOCASE OR v2.barcode LIKE ?2 COLLATE NOCASE))
+            AND (?1 <> '' AND (v2.sku LIKE ?2 ESCAPE '\\' COLLATE NOCASE OR v2.barcode LIKE ?2 ESCAPE '\\' COLLATE NOCASE))
           ORDER BY v2.id LIMIT 1)
          FROM products p LEFT JOIN product_variants v ON v.product_id = p.id
-         WHERE (?1 = '' OR p.name LIKE ?2 COLLATE NOCASE OR p.brand LIKE ?2 COLLATE NOCASE
+         WHERE (?1 = '' OR p.name LIKE ?2 ESCAPE '\\' COLLATE NOCASE OR p.brand LIKE ?2 ESCAPE '\\' COLLATE NOCASE
            OR EXISTS (SELECT 1 FROM product_variants vs WHERE vs.product_id = p.id AND (?5 <> 0 OR vs.archived = 0)
-             AND (vs.sku LIKE ?2 COLLATE NOCASE OR vs.barcode LIKE ?2 COLLATE NOCASE)))
+             AND (vs.sku LIKE ?2 ESCAPE '\\' COLLATE NOCASE OR vs.barcode LIKE ?2 ESCAPE '\\' COLLATE NOCASE)))
          GROUP BY p.id ORDER BY p.name COLLATE NOCASE, p.id LIMIT ?3 OFFSET ?4",
     )?;
     statement
@@ -640,7 +705,64 @@ fn product_summaries(
         .map_err(Into::into)
 }
 
-fn product_detail(connection: &Connection, product_id: i64) -> Result<ProductDetail, CatalogError> {
+fn checkout_variants(
+    connection: &Connection,
+    input: &CheckoutVariantQuery,
+) -> Result<Vec<CheckoutVariant>, CatalogError> {
+    let limit = input.limit.unwrap_or(DEFAULT_PAGE_LIMIT);
+    let offset = input.offset.unwrap_or(0);
+    let in_stock_only = input.in_stock_only.unwrap_or(false);
+    let (query, pattern) =
+        normalize_search_and_bounds(input.search.as_deref().unwrap_or(""), limit)?;
+    let mut statement = connection.prepare(
+        "SELECT v.id, p.id, p.name, p.brand, v.label, v.sku, v.barcode,
+                v.price_minor, v.stock_quantity, v.reorder_level
+         FROM product_variants v
+         JOIN products p ON p.id = v.product_id
+         WHERE v.archived = 0
+           AND (?1 = 0 OR v.stock_quantity > 0)
+           AND (?2 = ''
+             OR p.name LIKE ?3 ESCAPE '\\' COLLATE NOCASE
+             OR p.brand LIKE ?3 ESCAPE '\\' COLLATE NOCASE
+             OR v.label LIKE ?3 ESCAPE '\\' COLLATE NOCASE
+             OR v.sku LIKE ?3 ESCAPE '\\' COLLATE NOCASE
+             OR v.barcode LIKE ?3 ESCAPE '\\' COLLATE NOCASE)
+         ORDER BY p.name COLLATE NOCASE, p.id, v.label COLLATE NOCASE, v.id
+         LIMIT ?4 OFFSET ?5",
+    )?;
+    statement
+        .query_map(
+            params![
+                in_stock_only,
+                query,
+                pattern,
+                limit as i64,
+                offset as i64
+            ],
+            |row| {
+                Ok(CheckoutVariant {
+                    id: row.get(0)?,
+                    product_id: row.get(1)?,
+                    name: row.get(2)?,
+                    brand: row.get(3)?,
+                    label: row.get(4)?,
+                    sku: row.get(5)?,
+                    barcode: row.get(6)?,
+                    price_minor: row.get(7)?,
+                    stock_quantity: row.get(8)?,
+                    reorder_level: row.get(9)?,
+                })
+            },
+        )?
+        .collect::<Result<_, _>>()
+        .map_err(Into::into)
+}
+
+fn product_detail(
+    connection: &Connection,
+    product_id: i64,
+    include_archived: bool,
+) -> Result<ProductDetail, CatalogError> {
     if product_id <= 0 {
         return Err(CatalogError::InvalidInput);
     }
@@ -662,10 +784,11 @@ fn product_detail(connection: &Connection, product_id: i64) -> Result<ProductDet
         .ok_or(CatalogError::ItemUnavailable)?;
     let mut statement = connection.prepare(&format!(
         "{CATALOG_COLUMNS}, v.image_type, v.image_data {CATALOG_FROM}
-         WHERE v.product_id = ?1 ORDER BY v.label COLLATE NOCASE, v.id"
+         WHERE v.product_id = ?1 AND (?2 <> 0 OR v.archived = 0)
+         ORDER BY v.label COLLATE NOCASE, v.id"
     ))?;
     let variants = statement
-        .query_map([product_id], catalog_row)?
+        .query_map(params![product_id, include_archived], catalog_row)?
         .collect::<Result<_, _>>()?;
     Ok(ProductDetail {
         id: parent.0,
@@ -950,7 +1073,7 @@ fn create_product(
     if let Some((product_id, _)) =
         replay_request(&transaction, &product.request_id, operator_id, &hash)?
     {
-        return product_detail(&transaction, product_id);
+        return product_detail(&transaction, product_id, true);
     }
     transaction.execute(
         "INSERT INTO products (name, brand, image_type, image_data) VALUES (?1, ?2, ?3, ?4)",
@@ -973,7 +1096,7 @@ fn create_product(
         None,
         &hash,
     )?;
-    let detail = product_detail(&transaction, product_id)?;
+    let detail = product_detail(&transaction, product_id, true)?;
     transaction.commit()?;
     Ok(detail)
 }
@@ -1518,7 +1641,7 @@ mod tests {
             product_summaries(&database, "", 0, 101, false),
             Err(CatalogError::InvalidInput)
         ));
-        let detail = product_detail(&database, saved.id).unwrap();
+        let detail = product_detail(&database, saved.id, true).unwrap();
         assert_eq!(detail.variants.len(), 2);
         update(
             &mut database,
@@ -1563,7 +1686,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            product_detail(&database, saved.id).unwrap().variants.len(),
+            product_detail(&database, saved.id, true).unwrap().variants.len(),
             3
         );
         assert_eq!(added.stock_quantity, 0);
@@ -1633,7 +1756,7 @@ mod tests {
             Err(CatalogError::InvalidInput)
         );
         assert_eq!(
-            product_detail(&database, created.id)
+            product_detail(&database, created.id, true)
                 .unwrap()
                 .image_data
                 .as_deref(),
@@ -1691,5 +1814,325 @@ mod tests {
             .collect::<Vec<_>>();
         skus.sort();
         assert_eq!(skus, vec!["FLOW-000001", "FLOW-000002"]);
+    }
+
+    #[test]
+    fn guard_error_mapping_and_archived_authorization() {
+        use crate::services::auth::Operator;
+
+        assert_eq!(
+            CatalogError::from(GuardError::LicenseRequired),
+            CatalogError::LicenseRequired
+        );
+        assert_eq!(
+            CatalogError::from(GuardError::OwnerRequired),
+            CatalogError::Unauthorized
+        );
+        assert_eq!(
+            CatalogError::from(GuardError::Unauthorized),
+            CatalogError::Unauthorized
+        );
+        assert_eq!(
+            CatalogError::from(GuardError::Storage),
+            CatalogError::StorageUnavailable
+        );
+
+        let cashier_sessions = Sessions::for_test(
+            "cashier-token",
+            Operator {
+                id: 2,
+                role: Role::Cashier,
+            },
+        );
+        let owner_sessions = Sessions::for_test(
+            "owner-token",
+            Operator {
+                id: 1,
+                role: Role::Owner,
+            },
+        );
+
+        assert_eq!(
+            authorize_products_query(&cashier_sessions, "cashier-token", true),
+            Err(CatalogError::Unauthorized)
+        );
+        assert_eq!(
+            authorize_products_query(&cashier_sessions, "cashier-token", false),
+            Ok(false)
+        );
+        assert_eq!(
+            authorize_products_query(&owner_sessions, "owner-token", true),
+            Ok(true)
+        );
+        assert_eq!(
+            authorize_product_detail_query(&cashier_sessions, "cashier-token"),
+            Ok(false)
+        );
+        assert_eq!(
+            authorize_product_detail_query(&owner_sessions, "owner-token"),
+            Ok(true)
+        );
+
+        let mut database = crate::db::open(Path::new(":memory:")).unwrap();
+        add_owner(&database);
+        let saved =
+            create_product(&mut database, create_request("auth-detail", "FLOW-000001"), 1).unwrap();
+        update(
+            &mut database,
+            CatalogChange {
+                variant_id: saved.variants[0].id,
+                price_minor: saved.variants[0].price_minor,
+                archived: true,
+                image_type: None,
+                image_data: None,
+                update_image: Some(false),
+            },
+        )
+        .unwrap();
+
+        let cashier_detail = product_detail(&database, saved.id, false).unwrap();
+        assert_eq!(cashier_detail.variants.len(), 1);
+        assert!(!cashier_detail.variants[0].archived);
+
+        let owner_detail = product_detail(&database, saved.id, true).unwrap();
+        assert_eq!(owner_detail.variants.len(), 2);
+    }
+
+    #[test]
+    fn checkout_variants_filters_availability_limits_and_stable_pagination() {
+        let mut database = crate::db::open(Path::new(":memory:")).unwrap();
+        add_owner(&database);
+
+        let p1 = create_product(
+            &mut database,
+            CreateProduct {
+                request_id: "cv-1".into(),
+                name: "Velvet Lip".into(),
+                brand: "Luxe%Brand".into(),
+                image_type: Some("builtin".into()),
+                image_data: Some("lipstick".into()),
+                variants: vec![
+                    CreateProductVariant {
+                        label: "Coral".into(),
+                        sku: "VL-COR".into(),
+                        sku_generated: false,
+                        barcode: Some("77001".into()),
+                        price_minor: 15000,
+                        reorder_level: 1,
+                        opening_quantity: Some(4),
+                        image_type: None,
+                        image_data: None,
+                    },
+                    CreateProductVariant {
+                        label: "Amber".into(),
+                        sku: "VL-AMB".into(),
+                        sku_generated: false,
+                        barcode: Some("77002".into()),
+                        price_minor: 16000,
+                        reorder_level: 1,
+                        opening_quantity: Some(0),
+                        image_type: None,
+                        image_data: None,
+                    },
+                ],
+            },
+            1,
+        )
+        .unwrap();
+        create_product(
+            &mut database,
+            CreateProduct {
+                request_id: "cv-2".into(),
+                name: "Hydra Cream".into(),
+                brand: "Botanica".into(),
+                image_type: None,
+                image_data: None,
+                variants: vec![CreateProductVariant {
+                    label: "50ml".into(),
+                    sku: "HC-050".into(),
+                    sku_generated: false,
+                    barcode: Some("77003".into()),
+                    price_minor: 22000,
+                    reorder_level: 2,
+                    opening_quantity: Some(3),
+                    image_type: None,
+                    image_data: None,
+                }],
+            },
+            1,
+        )
+        .unwrap();
+
+        let coral_id = p1
+            .variants
+            .iter()
+            .find(|variant| variant.label == "Coral")
+            .unwrap()
+            .id;
+        update(
+            &mut database,
+            CatalogChange {
+                variant_id: coral_id,
+                price_minor: 15000,
+                archived: true,
+                image_type: None,
+                image_data: None,
+                update_image: Some(false),
+            },
+        )
+        .unwrap();
+
+        // Limits and search length validation
+        assert_eq!(
+            checkout_variants(
+                &database,
+                &CheckoutVariantQuery {
+                    limit: Some(0),
+                    ..Default::default()
+                },
+            ),
+            Err(CatalogError::InvalidInput)
+        );
+        assert_eq!(
+            checkout_variants(
+                &database,
+                &CheckoutVariantQuery {
+                    limit: Some(101),
+                    ..Default::default()
+                },
+            ),
+            Err(CatalogError::InvalidInput)
+        );
+        assert_eq!(
+            checkout_variants(
+                &database,
+                &CheckoutVariantQuery {
+                    search: Some("a".repeat(121)),
+                    ..Default::default()
+                },
+            ),
+            Err(CatalogError::InvalidInput)
+        );
+
+        // Archived excluded; in_stock_only filters out zero-stock Amber
+        let all_active = checkout_variants(&database, &CheckoutVariantQuery::default()).unwrap();
+        assert_eq!(
+            all_active
+                .iter()
+                .map(|variant| variant.sku.as_str())
+                .collect::<Vec<_>>(),
+            vec!["HC-050", "VL-AMB"]
+        );
+        let in_stock = checkout_variants(
+            &database,
+            &CheckoutVariantQuery {
+                in_stock_only: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            in_stock
+                .iter()
+                .map(|variant| variant.sku.as_str())
+                .collect::<Vec<_>>(),
+            vec!["HC-050"]
+        );
+
+        // Search across name, brand (with literal '%'), label, SKU, barcode
+        assert_eq!(
+            checkout_variants(
+                &database,
+                &CheckoutVariantQuery {
+                    search: Some("hydra".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .len(),
+            1
+        );
+        assert_eq!(
+            checkout_variants(
+                &database,
+                &CheckoutVariantQuery {
+                    search: Some("luxe%".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap()[0]
+                .sku,
+            "VL-AMB"
+        );
+        assert_eq!(
+            checkout_variants(
+                &database,
+                &CheckoutVariantQuery {
+                    search: Some("amber".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap()[0]
+                .sku,
+            "VL-AMB"
+        );
+        assert_eq!(
+            checkout_variants(
+                &database,
+                &CheckoutVariantQuery {
+                    search: Some("hc-050".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap()[0]
+                .sku,
+            "HC-050"
+        );
+        assert_eq!(
+            checkout_variants(
+                &database,
+                &CheckoutVariantQuery {
+                    search: Some("77002".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap()[0]
+                .sku,
+            "VL-AMB"
+        );
+
+        // Stable bounded pagination
+        let page1 = checkout_variants(
+            &database,
+            &CheckoutVariantQuery {
+                limit: Some(1),
+                offset: Some(0),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let page2 = checkout_variants(
+            &database,
+            &CheckoutVariantQuery {
+                limit: Some(1),
+                offset: Some(1),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let page3 = checkout_variants(
+            &database,
+            &CheckoutVariantQuery {
+                limit: Some(1),
+                offset: Some(2),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(page1.len(), 1);
+        assert_eq!(page2.len(), 1);
+        assert!(page3.is_empty());
+        assert_eq!(page1[0].sku, "HC-050");
+        assert_eq!(page2[0].sku, "VL-AMB");
     }
 }

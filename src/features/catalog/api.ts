@@ -38,6 +38,26 @@ export type ExactCodeResolution = {
   item: CatalogItem | null;
 };
 
+export type CheckoutVariant = {
+  id: number;
+  productId: number;
+  name: string;
+  brand: string;
+  label: string;
+  sku: string;
+  barcode: string | null;
+  priceMinor: number;
+  stockQuantity: number;
+  reorderLevel: number;
+};
+
+export type CheckoutVariantQuery = {
+  search?: string;
+  inStockOnly?: boolean;
+  offset?: number;
+  limit?: number;
+};
+
 export type ProductVariantInput = {
   label: string;
   sku: string;
@@ -98,6 +118,8 @@ export const catalogApi = {
     invoke<StockMovement[]>("stock_history", { token, variantId, beforeId }),
   products: (token: string, search: string, offset: number, limit = 50, includeArchived = false) =>
     invoke<ProductSummary[]>("catalog_products", { token, search, offset, limit, includeArchived }),
+  checkoutVariants: (token: string, query: CheckoutVariantQuery = {}) =>
+    invoke<CheckoutVariant[]>("catalog_checkout_variants", { token, query }),
   resolveCode: (token: string, code: string) =>
     invoke<ExactCodeResolution>("catalog_resolve_code", { token, code }),
   productDetail: (token: string, productId: number) =>
@@ -128,6 +150,8 @@ export function catalogError(error: unknown) {
       return "الكمية هتتجاوز الحد المسموح لرصيد الصنف.";
     case "insufficientStock":
       return "الكمية المطلوب خصمها أكبر من رصيد الصنف.";
+    case "licenseRequired":
+      return "تفعيل Flowery مطلوب.";
     case "unauthorized":
       return "العملية دي محتاجة صلاحية. سجل الدخول تاني لو الجلسة انتهت.";
     default:

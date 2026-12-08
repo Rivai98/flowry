@@ -24,6 +24,7 @@ fn main() {
             catalog::catalog_create_product,
             catalog::catalog_add_variant,
             catalog::catalog_products,
+            catalog::catalog_checkout_variants,
             catalog::catalog_resolve_code,
             catalog::catalog_product_detail,
             catalog::catalog_product_update_image,
