@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ar-EG" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>فلوري | مسافة شريط التمرير</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font-family: system-ui, "Segoe UI", Tahoma, sans-serif;
+    color: #f4edf2;
+    background: #151217;
+    --muted: #c1b4bf;
+    --border: #453842;
+    --accent: #f2a8c3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { max-inline-size: 68rem; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(1.4rem, 4vw, 2rem); margin-block: .3rem .45rem; }
+  h2 { font-size: 1.15rem; }
+  .brand { color: var(--accent); font-weight: 700; }
+  .hint, .caption, .status, small { color: var(--muted); }
+  .hint { line-height: 1.6; }
+  .comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-block-start: 1.5rem; }
+  .caption { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; margin-block-end: .5rem; }
+  .caption strong { color: #f4edf2; }
+  .caption bdi { font: .8rem ui-monospace, monospace; }
+  .panel { padding: .9rem; border: 1px solid var(--border); border-radius: 1rem; background: #211b23; }
+  .panel-header { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin-block-end: .75rem; }
+  .status { font-size: .85rem; }
+  .scroll-frame { --gap: 0px; --rail-width: .625rem; position: relative; }
+  .proposed .scroll-frame { --gap: .75rem; }
+  .scroll-area {
+    block-size: 21rem;
+    overflow: auto;
+    overscroll-behavior-y: contain;
+    border-radius: .55rem;
+    background: #2a222c;
+  }
+  .enhanced .scroll-area { scrollbar-width: none; }
+  .enhanced { padding-inline-end: calc(var(--gap) + var(--rail-width)); }
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .rows li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .55rem;
+    min-block-size: 4.2rem;
+    padding: .55rem;
+    border-block-end: 1px solid var(--border);
+  }
+  .rows li:last-child { border: 0; }
+  .product { font-size: .93rem; overflow-wrap: anywhere; }
+  small { display: block; margin-block-start: .2rem; font-size: .78rem; }
+  .photo { display: grid; place-items: center; inline-size: 2.35rem; block-size: 2.35rem; background: #3a303e; border-radius: .45rem; }
+  .photo::before { content: ""; inline-size: .7rem; block-size: 1.2rem; background: var(--sample); border-radius: .2rem .2rem .32rem .32rem; box-shadow: 0 -.22rem 0 -.03rem #c6b9c3; }
+  button { font: inherit; cursor: pointer; }
+  .add { color: var(--accent); background: #392634; border: 1px solid #755266; border-radius: .5rem; padding: .35rem .5rem; min-block-size: 2rem; white-space: nowrap; font-size: .84rem; }
+  .add:hover { background: #4b3042; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .rail { position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: var(--rail-width); border-radius: .5rem; background: #342a36; }
+  .thumb { position: absolute; inset-block-start: 0; inset-inline: 0; border-radius: .5rem; background: #a68d9f; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+  .thumb:active { cursor: grabbing; }
+  .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (max-width: 47rem) { .comparison { grid-template-columns: minmax(0, 1fr); } }
+  @media (forced-colors: active) {
+    .rail { border: 1px solid CanvasText; }
+    .thumb { forced-color-adjust: none; background: CanvasText; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="brand">فلوري · نقطة البيع</p>
+    <h1>المسافة بين الأصناف وشريط التمرير</h1>
+    <p class="hint">اسحب مقبض الشريط، أو ركّز على القائمة واستخدم عجلة الفأرة أو مفاتيح الأسهم.</p>
+  </header>
+  <div class="comparison">
+    <div class="example">
+      <p class="caption" id="current"><strong>المسافة الحالية (تقريبية)</strong> <bdi>0 px</bdi></p>
+    </div>
+    <div class="example proposed">
+      <p class="caption" id="proposed"><strong>المسافة المقترحة</strong> <bdi>0.75 rem</bdi></p>
+    </div>
+  </div>
+</main>
+
+<template id="panel-template">
+  <section class="panel">
+    <header class="panel-header">
+      <h2>الأصناف</h2>
+      <p class="status">السلة <bdi>٠</bdi></p>
+      <span class="sr-only" role="status"></span>
+    </header>
+    <div class="scroll-frame">
+      <div class="scroll-area" tabindex="0" role="region">
+        <ul class="rows"></ul>
+      </div>
+      <div class="rail" hidden>
+        <div class="thumb" tabindex="0" role="scrollbar" aria-orientation="vertical"
+             aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+      </div>
+    </div>
+  </section>
+</template>
+<template id="row-template">
+  <li>
+    <span class="photo" aria-hidden="true"></span>
+    <div class="product"><strong></strong><small></small></div>
+    <button type="button" class="add"><span aria-hidden="true">+</span> إضافة</button>
+  </li>
+</template>
+<script>
+  const products = [
+    ['أحمر شفاه مطفي', 'وردي ترابي', 185, 12, '#b87583'],
+    ['ماسكارا تكثيف الرموش', 'أسود', 240, 8, '#826e93'],
+    ['فاونديشن سائل', 'بيج متوسط', 320, 6, '#d49e7e'],
+    ['بلاشر كريمي', 'خوخي', 210, 14, '#df9788'],
+    ['ملمع شفاه', 'شفاف', 145, 18, '#ba9bb4'],
+    ['قلم تحديد حواجب', 'بني غامق', 130, 11, '#a98579'],
+    ['بودرة تثبيت', 'شفافة', 265, 7, '#d4b4a1'],
+    ['سيروم للوجه', '٣٠ مل', 340, 9, '#a49c7e']
+  ];
+  const number = new Intl.NumberFormat('ar-EG');
+  const panelTemplate = document.querySelector('#panel-template');
+  const rowTemplate = document.querySelector('#row-template');
+
+  function setupScrollbar(frame, listId, label) {
+    const area = frame.querySelector('.scroll-area');
+    const rail = frame.querySelector('.rail');
+    const thumb = frame.querySelector('.thumb');
+    let grabOffset = 0;
+    let travel = 0;
+    let scrollRange = 0;
+
+    thumb.setAttribute('aria-controls', listId);
+    thumb.setAttribute('aria-label', 'شريط تمرير الأصناف — ' + label);
+    frame.classList.add('enhanced');
+    rail.hidden = false;
+
+    function updateThumb() {
+      scrollRange = area.scrollHeight - area.clientHeight;
+      rail.hidden = scrollRange <= 0;
+      if (rail.hidden) return;
+      const size = Math.min(rail.clientHeight, Math.max(24, rail.clientHeight * area.clientHeight / area.scrollHeight));
+      travel = rail.clientHeight - size;
+      const fraction = area.scrollTop / scrollRange;
+      thumb.style.blockSize = size + 'px';
+      thumb.style.transform = 'translateY(' + fraction * travel + 'px)';
+      thumb.setAttribute('aria-valuenow', Math.round(fraction * 100));
+    }
+
+    function moveTo(clientY, offset) {
+      const fraction = (clientY - rail.getBoundingClientRect().top - offset) / travel;
+      area.scrollTop = Math.max(0, Math.min(1, fraction)) * scrollRange;
+    }
+
+    thumb.addEventListener('pointerdown', (event) => {
+      if (!event.isPrimary || event.button !== 0) return;
+      grabOffset = event.clientY - thumb.getBoundingClientRect().top;
+      thumb.setPointerCapture(event.pointerId);
+    });
+    thumb.addEventListener('pointermove', (event) => {
+      if (thumb.hasPointerCapture(event.pointerId)) moveTo(event.clientY, grabOffset);
+    });
+    rail.addEventListener('pointerdown', (event) => {
+      if (event.target === rail && event.button === 0) moveTo(event.clientY, thumb.offsetHeight / 2);
+    });
+    thumb.addEventListener('keydown', (event) => {
+      switch (event.key) {
+        case 'ArrowUp': area.scrollTop -= 40; break;
+        case 'ArrowDown': area.scrollTop += 40; break;
+        case 'PageUp': area.scrollTop -= area.clientHeight; break;
+        case 'PageDown': area.scrollTop += area.clientHeight; break;
+        case 'Home': area.scrollTop = 0; break;
+        case 'End': area.scrollTop = scrollRange; break;
+        default: return;
+      }
+      event.preventDefault();
+    });
+    area.addEventListener('scroll', updateThumb, { passive: true });
+    const resize = new ResizeObserver(updateThumb);
+    resize.observe(area);
+    resize.observe(area.firstElementChild);
+    updateThumb();
+  }
+
+  for (const example of document.querySelectorAll('.example')) {
+    const caption = example.querySelector('.caption');
+    const panel = panelTemplate.content.firstElementChild.cloneNode(true);
+    const listId = caption.id + '-products';
+    const area = panel.querySelector('.scroll-area');
+    const rows = panel.querySelector('.rows');
+    const count = panel.querySelector('.status bdi');
+    const notice = panel.querySelector('[role="status"]');
+    let cartQuantity = 0;
+
+    area.id = listId;
+    area.setAttribute('aria-labelledby', caption.id);
+    for (const [name, shade, price, stock, color] of products) {
+      const row = rowTemplate.content.firstElementChild.cloneNode(true);
+      const button = row.querySelector('button');
+      const details = row.querySelector('small');
+      let quantity = 0;
+      row.querySelector('.photo').style.setProperty('--sample', color);
+      row.querySelector('strong').textContent = name;
+      details.textContent = shade + ' · ' + number.format(price) + ' ج.م. · المتاح ' + number.format(stock);
+      button.setAttribute('aria-label', 'إضافة ' + name + ' للسلة');
+      button.addEventListener('click', () => {
+        quantity += 1;
+        cartQuantity += 1;
+        count.textContent = number.format(cartQuantity);
+        notice.textContent = 'تمت إضافة ' + name + ' إلى السلة. الكمية ' + number.format(quantity);
+        button.disabled = quantity === stock;
+      });
+      rows.append(row);
+    }
+    example.append(panel);
+    setupScrollbar(panel.querySelector('.scroll-frame'), listId, caption.querySelector('strong').textContent);
+  }
+</script>
+</body>
+</html>

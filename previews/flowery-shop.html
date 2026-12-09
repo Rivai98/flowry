@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowery | معاينة المخزون والبيع</title>
+<style>
+@font-face{font-family:Cairo;src:url('../node_modules/@fontsource-variable/cairo/files/cairo-arabic-wght-normal.woff2') format('woff2');font-weight:200 1000;font-display:swap}
+:root{color-scheme:light;--green:#1d503b;--green-hover:#153d2d;--ink:#17392c;--muted:#476557;--cream:#faf6ec;--surface:#fffdf6;--soft-green:#e6efe5;--line:#cfdbcf;--rose:#a34561;--rose-soft:#f6e8eb}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font-family:Cairo,Tahoma,sans-serif;line-height:1.65}button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}[hidden]{display:none!important}
+header{background:var(--surface);border-bottom:1px solid var(--line)}.bar,main{max-width:1130px;margin:auto;padding-inline:24px}.bar{min-height:76px;display:flex;align-items:center;gap:26px;flex-wrap:wrap;padding-block:10px}.brand{display:flex;align-items:center;gap:10px}.mark{background:var(--green);color:#fff;border-radius:14px;padding:5px 12px;font-size:24px}.brand b{font:700 23px Georgia,serif;display:block}.brand small,.muted{color:var(--muted);font-size:.89rem}nav{display:flex;gap:6px}.btn{min-height:42px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--green);padding:.52rem .95rem;font-weight:700}.btn:hover{background:var(--soft-green)}.primary,.btn[aria-current=page]{background:var(--green);color:#fff;border-color:var(--green)}.primary:hover,.btn[aria-current=page]:hover{background:var(--green-hover)}.badge{margin-inline-start:auto;color:var(--green);background:var(--soft-green);border-radius:999px;padding:.28rem .8rem;font-size:.82rem}
+main{padding-block:28px 48px}h1,h2,h3,p{margin:0}h1{color:var(--green);font-size:clamp(1.65rem,4vw,2.2rem);line-height:1.3}h2{font-size:1.15rem;color:var(--green)}.heading{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:20px}.heading-actions{display:flex;align-items:center;gap:9px;flex-shrink:0}.more-actions{position:relative}.more-actions>summary{display:flex;align-items:center;justify-content:center;min-height:42px;list-style:none}.more-actions>summary::-webkit-details-marker{display:none}.more-menu{position:absolute;z-index:2;inset-inline-end:0;inset-block-start:calc(100% + 7px);min-width:168px;padding:7px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 10px 26px #17392c1c}.more-menu button{width:100%;text-align:start;border:0;background:transparent;color:var(--green);border-radius:8px;padding:.55rem .65rem}.more-menu button:hover{background:var(--soft-green)}.guide{background:var(--rose-soft);border:1px solid #e8cbd3;border-radius:15px;padding:12px 16px;margin-bottom:18px}.guide ol{display:flex;gap:10px 30px;flex-wrap:wrap;margin:5px 0 0;padding-inline-start:23px}.guide li{padding-inline-end:5px;font-size:.9rem}.notice{margin-bottom:14px;background:var(--soft-green);border:1px solid var(--line);border-radius:10px;padding:9px 12px}.search{display:block;width:min(100%,400px);min-height:46px;margin-bottom:20px;color:var(--ink)}input,select{min-height:42px;padding:8px 11px;width:100%;border:1px solid #aebfaf;border-radius:9px;background:var(--surface);color:var(--ink);color-scheme:light}input::placeholder{color:#607769;opacity:1}input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:3px solid var(--rose);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:20px}.card,.panel{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:17px;overflow:hidden}.card{box-shadow:0 2px 8px #17392c0d;transition:border-color .16s ease,box-shadow .16s ease}.card:hover{border-color:#bd8797;box-shadow:0 8px 22px #17392c14}.photo{aspect-ratio:1.55;display:grid;place-items:center;background:#f1e9dc}.sprite{height:100%;aspect-ratio:1;background:url('../public/product-images/cosmetics.webp') no-repeat;background-size:300% 200%;max-width:100%}.perfume{background-position:100% 0}.cream{background-position:50% 100%}.cardbody,.panel{padding:17px}.cardbody .btn{width:100%;margin-top:12px}.stock{color:var(--green);background:var(--soft-green);border-radius:999px;padding:2px 9px;font-size:.85rem;white-space:nowrap}.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}.sales{display:grid;grid-template-columns:1.25fr 1fr;gap:20px;align-items:start}.panel .primary{margin-top:12px}.saleSummary{margin-top:12px}.panel label{display:grid;gap:4px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+dialog{width:min(560px,calc(100% - 24px));max-height:calc(100dvh - 32px);overflow:auto;padding:20px;border:1px solid var(--line);border-radius:19px;background:var(--surface);color:var(--ink)}dialog::backdrop{background:#17392c70}dialog h2{margin-bottom:10px}form label{display:grid;gap:4px;margin-top:8px}fieldset{margin:13px 0 0;padding:8px 12px 12px;border:1px solid var(--line);border-radius:12px;background:var(--cream)}.fields{display:grid;grid-template-columns:1.3fr .8fr .8fr;gap:9px}legend{font-weight:700;color:var(--green)}.tag{display:inline-block;width:10px;height:10px;background:var(--rose);border-radius:50%;margin-inline-end:7px}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+@media(max-width:700px){.bar,main{padding-inline:14px}.bar{gap:10px}.sales{grid-template-columns:1fr}.heading{align-items:flex-start}.heading-actions{gap:6px}.guide ol{display:block}.fields{grid-template-columns:1fr}.row{flex-wrap:wrap}.grid{gap:14px}}
+</style>
+<header><div class="bar"><div class="brand"><span class="mark" aria-hidden="true">✿</span><div><b lang="en">Flowery</b><small>محل بتلات</small></div></div>
+<nav aria-label="أقسام المعاينة"><button class="btn" id="inventoryTab" aria-current="page">المخزون</button><button class="btn" id="salesTab">البيع</button></nav><span class="badge">معاينة ببيانات تجريبية</span></div></header>
+<main>
+<section class="guide" aria-label="جولة المعاينة"><strong>جرّب رحلة الروج</strong><ol><li>أضف روج أحمر ووردي</li><li>ورّد ٤ قطع للوردي</li><li>بيع قطعة من الوردي</li><li>راجع الرصيد في المخزون</li></ol></section>
+<p class="notice" id="notice" role="status" hidden></p>
+<section id="inventory"><div class="heading"><div><h1>المخزون</h1><p class="muted">المنتجات والكميات المتاحة</p></div><div class="heading-actions"><button class="btn primary" id="add">إضافة منتج</button><details class="more-actions"><summary class="btn" aria-label="المزيد من إجراءات المخزون">المزيد</summary><div class="more-menu"><button type="button" id="clearInventorySearch">مسح البحث</button></div></details></div></div>
+<input class="search" id="inventorySearch" type="search" aria-label="ابحث في المخزون" placeholder="ابحث باسم المنتج أو الدرجة">
+<div class="grid" id="cards"></div></section>
+<section id="sales" hidden><div class="heading"><div><h1>البيع</h1><p class="muted">اختار الصنف وراجع السلة قبل التحصيل</p></div></div>
+<div class="sales"><section class="panel"><h2>الأصناف</h2><input class="search" id="salesSearch" type="search" aria-label="ابحث في البيع" placeholder="ابحث باسم المنتج أو الدرجة"><div id="saleItems"></div></section>
+<section class="panel"><h2>السلة</h2><div id="cart"></div><form id="checkout"><label>المدفوع نقدًا بالجنيه<input id="tender" type="number" min="0" step=".01" required></label><button class="btn primary">تأكيد البيع</button></form><p id="saleSummary" class="saleSummary" role="status"></p></section></div></section>
+</main>
+<dialog id="addDialog" aria-labelledby="addTitle"><h2 id="addTitle">إضافة منتج</h2><form id="addForm">
+<label>اسم المنتج<input name="product" required maxlength="50" value="روج بتلات"></label>
+<label>الصورة<select name="photo"><option value="lipstick">روج</option><option value="perfume">عطر</option><option value="cream">كريم</option></select></label>
+<fieldset><legend>الدرجة الأولى</legend><div class="fields"><label>الدرجة<input name="shadeOne" required maxlength="25" value="أحمر"></label><label>السعر بالجنيه<input name="priceOne" type="number" min="1" max="99999" required value="100"></label><label>الكمية الافتتاحية<input name="stockOne" type="number" min="0" max="9999" required value="3"></label></div></fieldset>
+<fieldset><legend>الدرجة الثانية</legend><div class="fields"><label>الدرجة<input name="shadeTwo" required maxlength="25" value="وردي"></label><label>السعر بالجنيه<input name="priceTwo" type="number" min="1" max="99999" required value="120"></label><label>الكمية الافتتاحية<input name="stockTwo" type="number" min="0" max="9999" required value="2"></label></div></fieldset>
+<div class="actions"><button class="btn primary">حفظ المنتج</button><button type="button" class="btn" data-close="addDialog">إلغاء</button></div></form></dialog>
+<dialog id="details" aria-labelledby="detailTitle"><h2 id="detailTitle"></h2><div id="shades"></div><div class="actions"><button class="btn" data-close="details">الرجوع للمخزون</button></div></dialog>
+<dialog id="receive" aria-labelledby="receiveTitle"><h2 id="receiveTitle">إضافة بضاعة</h2><p class="muted" id="receiveTarget"></p><form id="receiveForm"><label>الكمية المورّدة<input name="count" type="number" min="1" max="9999" required value="4"></label><div class="actions"><button class="btn primary">حفظ التوريد</button><button class="btn" type="button" id="cancelReceive">رجوع</button></div></form></dialog>
+<script>
+const byId = id => document.getElementById(id);
+const products = [
+  {name:"عطر الندى",photo:"perfume",variants:[{name:"٥٠ مل",price:220,stock:7}]},
+  {name:"كريم الترطيب",photo:"cream",variants:[{name:"١٠٠ مل",price:145,stock:5}]}
+];
+const cart = new Map();
+let selectedProduct, receiving;
+const money = n => new Intl.NumberFormat("ar-EG",{maximumFractionDigits:2}).format(n) + " ج.م.";
+function element(tag,text,cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function button(text,action,primary=false) {
+  const node = element("button",text,primary ? "btn primary" : "btn");
+  node.type="button"; node.onclick=action; return node;
+}
+function announce(text) { byId("notice").hidden=false; byId("notice").textContent=text; }
+function show(section) {
+  for (const key of ["inventory","sales"]) {
+    byId(key).hidden=key!==section;
+    if (key===section) byId(key+"Tab").setAttribute("aria-current","page");
+    else byId(key+"Tab").removeAttribute("aria-current");
+  }
+  render();
+}
+function matches(query, ...values) { return values.join(" ").toLowerCase().includes(query.trim().toLowerCase()); }
+function renderInventory() {
+  const target=byId("cards"); target.replaceChildren();
+  for (const product of products.filter(p=>matches(byId("inventorySearch").value,p.name,...p.variants.map(v=>v.name)))) {
+    const card=element("article",undefined,"card");
+    const media=element("div",undefined,"photo");
+    const picture=element("div",undefined,"sprite "+product.photo);
+    picture.setAttribute("role","img"); picture.setAttribute("aria-label",product.name);
+    media.append(picture);
+    const body=element("div",undefined,"cardbody");
+    body.append(element("h2",product.name),element("p",product.variants.length===1 ? money(product.variants[0].price) : product.variants.map(v=>v.name).join(" · "),"muted"),button("عرض الرصيد والتفاصيل",()=>openDetails(product)));
+    card.append(media,body);target.append(card);
+  }
+  if (!target.children.length) target.append(element("p","مفيش منتجات مطابقة."));
+}
+function openDetails(product) {
+  selectedProduct=product;
+  byId("detailTitle").textContent=product.name;
+  const target=byId("shades"); target.replaceChildren();
+  for (const variant of product.variants) {
+    const row=element("div",undefined,"row");
+    const info=element("div");
+    info.append(element("strong",variant.name),element("p",money(variant.price),"muted"));
+    row.append(info,element("span","الرصيد "+variant.stock,"stock"),button("إضافة بضاعة",()=>{
+      receiving=variant; byId("details").close(); byId("receiveTarget").textContent=product.name+" · "+variant.name;
+      byId("receiveForm").reset(); byId("receive").showModal();
+    }));
+    target.append(row);
+  }
+  if (!byId("details").open) byId("details").showModal();
+}
+function renderSales() {
+  const target=byId("saleItems");target.replaceChildren();
+  for (const p of products) for (const v of p.variants) {
+    if (!matches(byId("salesSearch").value,p.name,v.name)) continue;
+    const row=element("div",undefined,"row"), label=element("div");
+    label.append(element("strong",p.name+" · "+v.name),element("p",money(v.price)+" · متاح "+v.stock,"muted"));
+    const add=button("إضافة للسلة",()=>{cart.set(v,{product:p,count:(cart.get(v)?.count??0)+1});renderSales();});
+    add.setAttribute("aria-label","إضافة "+p.name+" "+v.name+" للسلة");
+    add.disabled=(cart.get(v)?.count??0)>=v.stock;row.append(label,add);target.append(row);
+  }
+  if (!target.children.length) target.append(element("p","مفيش أصناف مطابقة."));
+  const basket=byId("cart");basket.replaceChildren();
+  let total=0;
+  for (const [v,line] of cart) {
+    total+=v.price*line.count;
+    const row=element("div",undefined,"row");
+    row.append(element("span",line.product.name+" · "+v.name+" × "+line.count),button("حذف",()=>{cart.delete(v);renderSales();}));
+    basket.append(row);
+  }
+  basket.append(element("strong",cart.size ? "الإجمالي "+money(total) : "السلة فاضية"));
+  byId("checkout").hidden=!cart.size;
+  byId("tender").min=total;
+}
+function render() { renderInventory();renderSales(); }
+byId("inventoryTab").onclick=()=>show("inventory");
+byId("salesTab").onclick=()=>show("sales");
+byId("inventorySearch").oninput=renderInventory;
+byId("salesSearch").oninput=renderSales;
+byId("add").onclick=()=>byId("addDialog").showModal();
+byId("clearInventorySearch").onclick=()=>{byId("inventorySearch").value="";renderInventory();byId("inventorySearch").focus();byId("clearInventorySearch").closest("details").open=false;};
+for (const trigger of document.querySelectorAll("[data-close]")) trigger.onclick=()=>byId(trigger.dataset.close).close();
+byId("addForm").onsubmit=event=>{
+  event.preventDefault();const data=new FormData(event.currentTarget);
+  const variants=["One","Two"].map(key=>({name:data.get("shade"+key).trim(),price:Number(data.get("price"+key)),stock:Number(data.get("stock"+key))}));
+  if (!data.get("product").trim() || variants.some(v=>!v.name)) return;
+  const product={name:data.get("product").trim(),photo:data.get("photo"),variants};
+  products.push(product);byId("inventorySearch").value="";byId("addDialog").close();render();
+  announce("تم حفظ "+product.name+".");openDetails(product);
+};
+byId("cancelReceive").onclick=()=>{byId("receive").close();openDetails(selectedProduct);};
+byId("receiveForm").onsubmit=event=>{
+  event.preventDefault();const quantity=Number(new FormData(event.currentTarget).get("count"));
+  receiving.stock+=quantity;
+  announce("تم توريد "+quantity+" للدرجة "+receiving.name+". الرصيد دلوقتي "+receiving.stock+".");
+  byId("receive").close();render();openDetails(selectedProduct);
+};
+byId("checkout").onsubmit=event=>{
+  event.preventDefault();
+  if (!cart.size) return;
+  let total=0;
+  for (const [v,line] of cart) total+=v.price*line.count;
+  const tender=Number(byId("tender").value);
+  if(tender<total || [...cart].some(([v,line])=>line.count>v.stock)) return;
+  const changes=[];
+  for (const [v,line] of cart) {
+    const before=v.stock;v.stock-=line.count;changes.push(v.name+" "+before+" ← "+v.stock);
+  }
+  cart.clear();byId("tender").value="";render();
+  const message="تم البيع. الباقي "+money(tender-total)+". الرصيد: "+changes.join("، ")+".";
+  byId("saleSummary").textContent=message;announce(message);
+};
+render();
+</script>
+</html>

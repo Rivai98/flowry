@@ -1,75 +1,57 @@
 <!--
 Sync Impact Report
-- Version change: 1.3.0 -> 2.0.0 (MAJOR because Principle I no longer fixes the first-release scope)
-- Modified principles:
-  - I. Serve the shop floor now requires fresh scope confirmation for replacement Spec 1.
-  - V. Validate complete workflows now ties restructuring and verification to approved requirements
-    and acceptance criteria.
-- Repository maintenance: worker coordination, authorship, and validation rules live in AGENTS.md.
-- Added sections:
-  - None
-- Removed sections: None
-- Templates requiring updates:
-  - ✅ Updated .specify/templates/plan-template.md
-  - ✅ Updated .specify/templates/spec-template.md
-  - ✅ Updated .specify/templates/tasks-template.md
-- Follow-up TODOs:
-  - TODO(LOW_END_PC_PROFILE): Confirm target low-end Windows PC hardware specification and measurable performance budgets.
-  - Replacement Spec 1 product scope, workflow priorities, exclusions, and acceptance criteria
-    are pending user confirmation during specification.
+- Version change: 2.0.0 to 3.0.0. Replace stack and release procedures with seven shop-facing principles.
+- The stock Spec Kit templates remain compatible. Their existing gates can reference these principles.
+- The Flowery v1 specification records unresolved product decisions for review.
 -->
-
 # Flowery Constitution
 
-## I. Serve the shop floor
+## I. Design for the shop floor
 
-Flowery is an Arabic-first, right-to-left Windows desktop application for cosmetics shops.
-Kontrol is the reference for architecture and applicable operational workflows.
-Replacement Spec 1 MUST establish its product scope from scratch through user-confirmed
-requirements and acceptance criteria. Existing specs and code MUST be used as discovery inputs.
-Any inherited inclusion, exclusion, or workflow priority requires explicit user confirmation
-before it can define replacement Spec 1 scope.
+The owner and cashier must be able to perform their daily work without technical training. The
+owner must be able to see what happened to stock and money. The cashier must be able to serve
+customers quickly while they are waiting at the counter.
 
-## II. Keep the shop operational offline
+## II. Keep checkout fast and clear
 
-Use Tauri 2, Rust, React, TypeScript, Vite, Tailwind, pnpm and SQLite, consistent with Kontrol. All core workflows MUST operate reliably offline on Windows without external network dependencies or remote asset fetches. Maintain a separate application identifier and data directory, version database migrations, and handle Windows WebView2 and local environment prerequisites explicitly.
+Search, scan, quantity changes, and payment must be easy to reach by keyboard. A scanner must
+fit into the same checkout flow when used. Keep stock, the amount due, change, and errors visible
+where the cashier needs them. Keep frequent actions short and make the outcome of each action clear.
 
-## III. Keep stock and money auditable
+## III. Choose the simplest complete workflow
 
-Record stock movements for receipts, adjustments, sold items and returns or voids. Multi-step sales, voids, stock receipts and adjustments MUST execute inside single atomic SQLite transactions so any validation or persistence failure rolls back completely without leaving partial stock or ledger state. Reject insufficient stock at checkout, preserve sale prices and quantities after catalog changes, use integer minor currency units and record reversals with the actor, timestamp and reason.
+Include a workflow when it solves a confirmed shop need. Keep optional steps out of routine
+work. Add complexity only when it serves a confirmed need or protects the shop from a concrete
+failure. Record undecided scope in the product specification for review.
 
-## IV. Maintain independent licensing
+## IV. Use one coherent Arabic experience
 
-Flowery verifies signed, product-specific licenses locally. The separate issuer holds signing authority. Keep private key material outside application bundles, repositories and test fixtures used by the desktop client. Use independent Flowery credentials and ensure licenses for other products are rejected.
+The app must read naturally in Arabic and right to left. Use consistent terminology, controls,
+and feedback throughout the app. Keep amounts, barcodes, and receipt references easy to read
+and distinguish. Use one visual identity across everyday screens and dialogs.
 
-## V. Validate complete workflows
+## V. Keep the shop working offline
 
-Deliver and verify end-to-end slices through normal application entry points. Prioritize checkout integrity, role enforcement, database migrations and offline activation. Material feature work uses Spec Kit specifications, plans and tasks; small fixes may be tracked directly with a concise acceptance check.
+Routine shop operations must work without an internet connection on the shop's Windows device.
+Completed work must remain available after reopening the app. Interruptions must leave the
+shop in a recoverable state with a clear explanation of what succeeded.
 
-Restructuring plans and implementation tasks MUST trace proposed changes to approved requirements
-and acceptance criteria. Verification MUST demonstrate those criteria through the normal
-application entry points where applicable.
+## VI. Keep money and stock trustworthy
 
-Every release MUST pass reproducible, architecture-specific Windows release gates (automated backend/frontend checks, interactive end-to-end verification, and upgrade/install verification), while preserving prior Windows verification evidence and existing feature numbering. Each Windows release MUST produce two separately labeled, version-matched local setup files: x64 (64-bit) and x86 (32-bit). Verify clean install, offline activation, core workflows, and in-place updates on a compatible Windows environment for each architecture before distributing the release.
+Sales, returns, and other stock changes must keep money and quantities in agreement. An operation
+must either record all of its effects or leave stock and money unchanged. Repeating a completed
+request must preserve its original effect. Keep the original receipt and prices readable after
+catalog edits, and record who made each reversal or correction.
 
-## VI. Distribute updates as local files
+## VII. Verify work the way the shop uses it
 
-Use a versioned Windows setup executable for offline updates. Preserve the installation identity, stored business data and compatible activation across releases.
-
-## VII. Maintain structured, maintainable engineering
-
-Rust MUST own persistence, authorization, domain rules and boundary validation; React MUST invoke typed Tauri commands and MUST NOT duplicate authoritative business or permission logic. Keep modules cohesive with clear boundaries, bounded input/asset limits, explicit error codes and versioned migrations so behavior stays auditable and safe to evolve.
-
-## VIII. Protect data with safe, recoverable backups
-
-Owner-initiated backups MUST export consistent SQLite snapshots without silently overwriting existing destination files. Restore operations MUST validate candidate files (migrating supported prior schema versions inside an isolated temporary snapshot and passing SQLite integrity and foreign-key checks) before touching live data, MUST preserve a pre-restore recovery snapshot, MUST clear active sessions and MUST keep device-bound licensing independent of restored shop data.
-
-## IX. Qualify performance on low-end PCs
-
-Catalog lookups, paginated movement histories, image payloads and local UI rendering MUST remain lightweight and bounded so shop operations stay responsive on constrained Windows hardware. Releases MUST be qualified against the agreed target low-end Windows PC profile; concrete target hardware specs and measurable performance thresholds remain pending user clarification.
+Verify complete shop workflows through the app, including common errors and recovery. Use
+concrete acceptance criteria tied to the agreed scope. Set performance and hardware targets
+when the shop's operating conditions are known.
 
 ## Governance
 
-Record scope, architecture or principle changes in the affected specification and plan, and amend this constitution with a semantic version bump and `YYYY-MM-DD` date. Versioning follows semantic rules: MAJOR for backward-incompatible removals or redefinitions of core principles, MINOR for new principles or materially expanded mandatory guidance, and PATCH for non-semantic clarifications or wording fixes. Specifications, implementation plans (`Constitution Check`) and release checklists MUST verify compliance with these principles, preserve existing proposal statuses, feature numbering and prior verification evidence, and keep unresolved choices explicitly marked pending rather than assumed shipped or supported.
+Record changes to scope in the current product specification. Review it against these principles
+before planning work. Amend this constitution with a dated version change when a principle changes.
 
-**Version** 2.0.0 | **Ratified** 2026-11-30 | **Last amended** 2026-12-02
+**Version** 3.0.0 | **Ratified** 2026-11-30 | **Last amended** 2026-12-08

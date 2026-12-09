@@ -1,4 +1,4 @@
-import { ChevronLeft, PackageOpen, Plus, X } from "lucide-react";
+import { ChevronLeft, PackageOpen, Plus, ReceiptText, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatMoney, formatQuantity } from "../../shared/format";
 import { clearMatchingCode } from "../../shared/scanner/scannerCore";
@@ -10,6 +10,7 @@ import { CatalogCardMedia, VariantThumbnail } from "./CatalogImages";
 import { CatalogEditor, StockHistory } from "./CatalogOperations";
 import type { ItemEditor } from "./CatalogOperations";
 import { ProductEditor, ProductPhotoEditor } from "./ProductEditor";
+import { PurchaseInvoiceModal } from "./PurchaseInvoiceModal";
 
 const pageSize = 50;
 type DetailsAction = { type: "edit"; item: CatalogItem } | { type: "receipt"; item: CatalogItem } | { type: "adjustment"; item: CatalogItem }
@@ -25,7 +26,7 @@ export function CatalogPage({ token, isOwner }: { token: string; isOwner: boolea
   const [reload, setReload] = useState(0);
   const [showArchived, setShowArchived] = useState(false);
   const [notice, setNotice] = useState("");
-  const [editor, setEditor] = useState<"create" | null>(null);
+  const [editor, setEditor] = useState<"create" | "purchase" | null>(null);
   const [selected, setSelected] = useState<{ productId: number; matchedVariantId: number | null } | null>(null);
   const [detailsAction, setDetailsAction] = useState<DetailsAction | null>(null);
   const moreRequest = useRef(false);
@@ -107,6 +108,7 @@ export function CatalogPage({ token, isOwner }: { token: string; isOwner: boolea
   return <main id="inventory" className="workspace">
     <section className="page-heading" aria-labelledby="inventory-title"><div><h1 id="inventory-title">المخزون</h1><p>المنتجات والكميات المتاحة</p></div>
       {isOwner && <div className="shop-heading-actions"><button className="button primary" type="button" disabled={loading || Boolean(loadError)} onClick={() => { setNotice(""); setEditor("create"); }}><Plus size={20} aria-hidden="true" /> إضافة منتج</button>
+        <button className="button secondary" type="button" disabled={loading || Boolean(loadError)} onClick={() => { setNotice(""); setEditor("purchase"); }}><ReceiptText size={18} aria-hidden="true" /> فاتورة شراء</button>
         <details className="more-actions"><summary className="button secondary">المزيد</summary><label className="archive-filter"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} /> عرض المنتجات المؤرشفة</label></details></div>}
     </section>
     {loadError && <div className="message error" role="alert">{loadError}<button className="button secondary" type="button" onClick={() => { setLoadError(""); setLoading(true); setReload((value) => value + 1); }}>إعادة المحاولة</button></div>}
@@ -142,6 +144,9 @@ export function CatalogPage({ token, isOwner }: { token: string; isOwner: boolea
     {editor === "create" && <ProductEditor token={token} mode={{ type: "create" }} onCreated={(product) => {
       setEditor(null); setNotice("تمت إضافة البضاعة."); setReload((value) => value + 1); setSelected({ productId: product.id, matchedVariantId: null });
     }} onAdded={() => undefined} onClose={() => setEditor(null)} />}
+    {isOwner && editor === "purchase" && <PurchaseInvoiceModal token={token} onReceived={(invoice) => {
+      setNotice(`تم تسجيل فاتورة الشراء رقم #${invoice.invoiceId} (${invoice.invoiceRef}).`); setReload((value) => value + 1);
+    }} onClose={() => setEditor(null)} />}
     {selected && !detailsAction && <ProductDetailsDialog token={token} productId={selected.productId} matchedVariantId={selected.matchedVariantId} isOwner={isOwner}
       onClose={() => setSelected(null)} onAction={setDetailsAction} />}
     {selected && detailsAction && <ProductActionDialog token={token} productId={selected.productId} action={detailsAction}
